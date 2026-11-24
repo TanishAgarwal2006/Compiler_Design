@@ -1,0 +1,8 @@
+[if-else chain]
+ABCDFA
+[switch as a command interpreter]
+acc=-2
+unknown command ?
+final=-1
+[switch on a computed value with a default]
+365 29

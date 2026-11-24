@@ -1,28 +1,43 @@
-PYTHON ?= $(shell [ -x venv/bin/python ] && echo venv/bin/python || echo python3)
+# make            build bin/compiler (a launcher for src/main.py)
+# make test       comment check + phase 1-3 tests + unit tests
+# make run-all    build, then every test program through SPIM (OPT=-O2 / ALL_LEVELS=1 as in run.sh)
+# make logs      write every phase's output for every test program under logs/
+# make log FILE=prog.c   the same for one program
+# make asm FILE=prog.c [OPT=-O2]   compile one program to out/prog.s
+VENV_PYTHON = ./venv/bin/python
+PYTHON ?= $(shell if [ -x "$(VENV_PYTHON)" ]; then echo "$(VENV_PYTHON)"; else echo "python3"; fi)
+COMPILER = bin/compiler
 
-all: bin/tacgen          # build the compiler launcher
+all: $(COMPILER)
 
-bin/tacgen: src/main.py
+$(COMPILER): src/main.py
 	mkdir -p bin
 	printf '#!/bin/sh\nPY=$$(dirname "$$0")/../venv/bin/python\n[ -x "$$PY" ] || PY=python3\nexec "$$PY" "$$(dirname "$$0")/../src/main.py" "$$@"\n' > $@
 	chmod +x $@
 
-setup:                   # one-time: virtual environment + PLY
+setup:
 	python3 -m venv venv
 	./venv/bin/pip install -r requirements.txt
 
-test: all                # run every test case
-	./run.sh bin/tacgen
+asm: all
+	mkdir -p out
+	$(COMPILER) $(FILE) -o out/$(basename $(notdir $(FILE))).s $(OPT)
 
-show:                    # make show FILE=prog.c  -> tokens, tree, symbols
-	$(PYTHON) src/main.py $(FILE) --all
+test:
+	$(PYTHON) test/run_tests.py
+
+logs: all
+	sh tools/make_logs.sh
+
+log: all
+	sh tools/make_logs.sh $(FILE)
+
+run-all: all
+	./run.sh $(COMPILER)
 
 clean:
-	find . -type d -name __pycache__ -exec rm -rf {} +
-	rm -rf bin out src/phase2_syntax_analysis/parsetab.py src/phase2_syntax_analysis/parser.out
+	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . \( -name "parsetab.py" -o -name "parser.out" \) -delete
+	rm -rf bin/ out/ logs/
 
-log1 log2 log3 logall: bin/tacgen   # one log file per test case of that phase -> out/logs/ (see tools/mklog.sh)
-	tools/mklog.sh $(patsubst logall,all,$(subst log,,$@))
-
-logcase: bin/tacgen                 # make logcase FILE=test/phase3_tac/valid/functions/functions.c
-	tools/mklog.sh $(FILE)
+.PHONY: all asm setup test logs log run-all clean

@@ -1,0 +1,9 @@
+argc=4
+[each argument as text]
+arg 1: 10 first=1
+arg 2: 20 first=2
+arg 3: 30 first=3
+[atoi]
+total=60
+[use an argument as a count]
+**

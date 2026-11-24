@@ -1,0 +1,33 @@
+[basic arithmetic]
+22 12 85 3 2
+-17 5
+24
+264
+75
+2
+4
+[bitwise]
+8 14 6 -13
+48 3
+1024
+15
+17
+0
+15
+9
+12
+14
+24
+1
+[char arithmetic]
+98 b
+ABC
+25
+9
+[function results in expressions]
+264
+81
+[unary]
+5 5 7
+85
+13

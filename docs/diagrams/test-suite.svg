@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 574" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif"><title id="t">Test suite</title><desc id="d">For each feature suite: the number of correct and edge programs, and the number of distinct rejected errors checked.</desc>
+<rect width="760" height="574" fill="#fafaf7"/>
+<text x="30" y="34" font-size="20" fill="#2d3142" font-weight="700">Feature test suite: 22 features, 50 programs, 206 rejected errors</text>
+<text x="30" y="54" font-size="12" fill="#5b6478">C = correct, E = edge programs (output equals gcc at -O0, -O1, -O2). Bar = rejected errors checked (incorrect*.c).</text>
+<text x="30" y="86" font-size="12" fill="#2d3142">01 arithmetic bitwise</text>
+<text x="250" y="86" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="75" width="187" height="14" rx="3" fill="#d9531e"/>
+<text x="493" y="86" font-size="12" fill="#2d3142">11</text>
+<text x="30" y="108" font-size="12" fill="#2d3142">02 relational logical</text>
+<text x="250" y="108" font-size="12" fill="#d9531e" font-weight="700">1C 2E</text>
+<rect x="300" y="97" width="85" height="14" rx="3" fill="#d9531e"/>
+<text x="391" y="108" font-size="12" fill="#2d3142">5</text>
+<text x="30" y="130" font-size="12" fill="#2d3142">03 if switch</text>
+<text x="250" y="130" font-size="12" fill="#d9531e" font-weight="700">2C 1E</text>
+<rect x="300" y="119" width="119" height="14" rx="3" fill="#d9531e"/>
+<text x="425" y="130" font-size="12" fill="#2d3142">7</text>
+<text x="30" y="152" font-size="12" fill="#2d3142">04 loops goto</text>
+<text x="250" y="152" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="141" width="136" height="14" rx="3" fill="#d9531e"/>
+<text x="442" y="152" font-size="12" fill="#2d3142">8</text>
+<text x="30" y="174" font-size="12" fill="#2d3142">05 arrays</text>
+<text x="250" y="174" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="163" width="238" height="14" rx="3" fill="#d9531e"/>
+<text x="544" y="174" font-size="12" fill="#2d3142">14</text>
+<text x="30" y="196" font-size="12" fill="#2d3142">06 arrays multidim</text>
+<text x="250" y="196" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="185" width="170" height="14" rx="3" fill="#d9531e"/>
+<text x="476" y="196" font-size="12" fill="#2d3142">10</text>
+<text x="30" y="218" font-size="12" fill="#2d3142">07 chars strings</text>
+<text x="250" y="218" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="207" width="136" height="14" rx="3" fill="#d9531e"/>
+<text x="442" y="218" font-size="12" fill="#2d3142">8</text>
+<text x="30" y="240" font-size="12" fill="#2d3142">08 pointers</text>
+<text x="250" y="240" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="229" width="289" height="14" rx="3" fill="#d9531e"/>
+<text x="595" y="240" font-size="12" fill="#2d3142">17</text>
+<text x="30" y="262" font-size="12" fill="#2d3142">09 structs</text>
+<text x="250" y="262" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="251" width="289" height="14" rx="3" fill="#d9531e"/>
+<text x="595" y="262" font-size="12" fill="#2d3142">17</text>
+<text x="30" y="284" font-size="12" fill="#2d3142">10 printf</text>
+<text x="250" y="284" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="273" width="170" height="14" rx="3" fill="#d9531e"/>
+<text x="476" y="284" font-size="12" fill="#2d3142">10</text>
+<text x="30" y="306" font-size="12" fill="#2d3142">11 scanf</text>
+<text x="250" y="306" font-size="12" fill="#d9531e" font-weight="700">2C 1E</text>
+<rect x="300" y="295" width="136" height="14" rx="3" fill="#d9531e"/>
+<text x="442" y="306" font-size="12" fill="#2d3142">8</text>
+<text x="30" y="328" font-size="12" fill="#2d3142">12 functions recursion</text>
+<text x="250" y="328" font-size="12" fill="#d9531e" font-weight="700">2C 2E</text>
+<rect x="300" y="317" width="323" height="14" rx="3" fill="#d9531e"/>
+<text x="629" y="328" font-size="12" fill="#2d3142">19</text>
+<text x="30" y="350" font-size="12" fill="#2d3142">13 scope static</text>
+<text x="250" y="350" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="339" width="170" height="14" rx="3" fill="#d9531e"/>
+<text x="476" y="350" font-size="12" fill="#2d3142">10</text>
+<text x="30" y="372" font-size="12" fill="#2d3142">14 dynamic memory</text>
+<text x="250" y="372" font-size="12" fill="#d9531e" font-weight="700">2C 1E</text>
+<rect x="300" y="361" width="68" height="14" rx="3" fill="#d9531e"/>
+<text x="374" y="372" font-size="12" fill="#2d3142">4</text>
+<text x="30" y="394" font-size="12" fill="#2d3142">15 lambdas</text>
+<text x="250" y="394" font-size="12" fill="#d9531e" font-weight="700">2C 1E</text>
+<rect x="300" y="383" width="119" height="14" rx="3" fill="#d9531e"/>
+<text x="425" y="394" font-size="12" fill="#2d3142">7</text>
+<text x="30" y="416" font-size="12" fill="#2d3142">16 command line</text>
+<text x="250" y="416" font-size="12" fill="#d9531e" font-weight="700">2C 1E</text>
+<rect x="300" y="405" width="51" height="14" rx="3" fill="#d9531e"/>
+<text x="357" y="416" font-size="12" fill="#2d3142">3</text>
+<text x="30" y="438" font-size="12" fill="#2d3142">17 typedef enum const</text>
+<text x="250" y="438" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="427" width="102" height="14" rx="3" fill="#d9531e"/>
+<text x="408" y="438" font-size="12" fill="#2d3142">6</text>
+<text x="30" y="460" font-size="12" fill="#2d3142">18 float</text>
+<text x="250" y="460" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="449" width="153" height="14" rx="3" fill="#d9531e"/>
+<text x="459" y="460" font-size="12" fill="#2d3142">9</text>
+<text x="30" y="482" font-size="12" fill="#2d3142">19 ternary compound incdec bool</text>
+<text x="250" y="482" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="471" width="136" height="14" rx="3" fill="#d9531e"/>
+<text x="442" y="482" font-size="12" fill="#2d3142">8</text>
+<text x="30" y="504" font-size="12" fill="#2d3142">20 casts sizeof builtins</text>
+<text x="250" y="504" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<rect x="300" y="493" width="102" height="14" rx="3" fill="#d9531e"/>
+<text x="408" y="504" font-size="12" fill="#2d3142">6</text>
+<text x="30" y="526" font-size="12" fill="#2d3142">21 optimiser</text>
+<text x="250" y="526" font-size="12" fill="#d9531e" font-weight="700">1C 1E</text>
+<text x="306.0" y="526" font-size="12" fill="#2d3142">0</text>
+<text x="30" y="548" font-size="12" fill="#2d3142">22 unsupported</text>
+<text x="250" y="548" font-size="12" fill="#c9ccd6" font-weight="700">0C 0E</text>
+<rect x="300" y="537" width="323" height="14" rx="3" fill="#d9531e"/>
+<text x="629" y="548" font-size="12" fill="#2d3142">19</text>
+</svg>

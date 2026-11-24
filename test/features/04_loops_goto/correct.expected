@@ -1,0 +1,19 @@
+[for]
+55
+10 7 4 1 
+[while and do-while]
+128
+k=10 
+[until and do-until: loop while the condition is false]
+u0 u1 u2 u3 
+w5 w4 w3 
+[break and continue]
+1 3 5 7 9 
+[nested loops]
+1 2 3 
+2 4 6 
+3 6 9 
+first pair with product 24: 38
+[goto]
+g=3
+left both loops

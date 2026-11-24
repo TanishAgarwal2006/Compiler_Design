@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif"><title id="t">Feature map</title><desc id="d">Share of the 28 listed features working in each phase. Source: docs/FEATURES.md</desc>
+<rect width="760" height="300" fill="#fafaf7"/>
+<text x="30" y="36" font-size="20" fill="#2d3142" text-anchor="start" font-weight="700">Feature map: 28 listed features</text>
+<text x="30" y="56" font-size="12" fill="#5b6478" text-anchor="start" font-weight="400">Solid: works. Light: partial. Empty: rejected or not supported. Source: docs/FEATURES.md</text>
+<text x="30" y="108" font-size="14" fill="#2d3142" text-anchor="start" font-weight="600">Lexer</text>
+<rect x="130" y="90" width="480" height="26" rx="5" fill="#ffffff" stroke="#9aa1b2"/>
+<rect x="130" y="90" width="480.0" height="26" rx="5" fill="#d9531e"/>
+<text x="625" y="108" font-size="12" fill="#2d3142" text-anchor="start" font-weight="400">28 / 28</text>
+<text x="30" y="146" font-size="14" fill="#2d3142" text-anchor="start" font-weight="600">Parser</text>
+<rect x="130" y="128" width="480" height="26" rx="5" fill="#ffffff" stroke="#9aa1b2"/>
+<rect x="130" y="128" width="445.7" height="26" rx="5" fill="#d9531e"/>
+<rect x="575.7" y="128" width="17.1" height="26" fill="#f3b79f"/>
+<text x="625" y="146" font-size="12" fill="#2d3142" text-anchor="start" font-weight="400">26 + 1 partial / 28</text>
+<text x="30" y="184" font-size="14" fill="#2d3142" text-anchor="start" font-weight="600">Semantic</text>
+<rect x="130" y="166" width="480" height="26" rx="5" fill="#ffffff" stroke="#9aa1b2"/>
+<rect x="130" y="166" width="377.1" height="26" rx="5" fill="#d9531e"/>
+<text x="625" y="184" font-size="12" fill="#2d3142" text-anchor="start" font-weight="400">22 / 28</text>
+<text x="30" y="222" font-size="14" fill="#2d3142" text-anchor="start" font-weight="600">TAC</text>
+<rect x="130" y="204" width="480" height="26" rx="5" fill="#ffffff" stroke="#9aa1b2"/>
+<rect x="130" y="204" width="377.1" height="26" rx="5" fill="#d9531e"/>
+<text x="625" y="222" font-size="12" fill="#2d3142" text-anchor="start" font-weight="400">22 / 28</text>
+<text x="30" y="260" font-size="14" fill="#2d3142" text-anchor="start" font-weight="600">MIPS</text>
+<rect x="130" y="242" width="480" height="26" rx="5" fill="#ffffff" stroke="#9aa1b2"/>
+<rect x="130" y="242" width="377.1" height="26" rx="5" fill="#d9531e"/>
+<text x="625" y="260" font-size="12" fill="#2d3142" text-anchor="start" font-weight="400">22 / 28</text>
+</svg>

@@ -1,0 +1,16 @@
+[string literal and char array]
+hello world 5 5
+Jello o o
+[copy and reverse]
+compiler
+relipmoc
+3 0
+[escape sequences]
+tab[	] quote["] backslash[\] percent[%] apostrophe[']
+Hi!
+10 9 0
+92 39
+hex: AB
+[puts and putchar]
+puts adds a newline
+xy

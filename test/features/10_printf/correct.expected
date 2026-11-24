@@ -1,0 +1,24 @@
+[integers]
+42
+-42
+1 2 3
+sum=10 product=24
+[characters and strings]
+Q
+abc
+a string literal
+Ada and Grace
+[floats are printed with 6 decimals]
+3.141590
+2.000000
+-0.500000
+avg=4.250000
+[percent sign and escapes]
+100%
+a	b\c"d"
+line1
+line2
+[output built over several calls]
+1,4,9,16,25
+no newline here
+done

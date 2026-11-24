@@ -24,19 +24,30 @@ import re
 import struct
 import sys
 
+try:
+    from .tac import TypeTable, ir_elem
+except ImportError:                  # run as a script: python3 tac_interpreter.py x.ir
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from phase3_intermediate_code.tac import TypeTable, ir_elem
+
 MEM_SIZE = 8 * 1024 * 1024
+HEAP_BASE = MEM_SIZE // 2          # the data/stack area is below, the sbrk heap above
 DATA_BASE = 0x1000
 MAX_DEPTH = 100000
 DEFAULT_MAX_STEPS = 50_000_000
 
-CLASS = {"int": "i", "char": "i", "float": "f", "str": "a"}
-WIDTH = {"int": 4, "char": 1, "float": 4, "str": 4}
+CLASS = TypeTable({"int": "i", "char": "i", "float": "f", "str": "a"}, "a")
+WIDTH = TypeTable({"int": 4, "char": 1, "float": 4, "str": 4}, 4)
 
 INTRINSICS = {              # name: (parameter classes, result class)
     "print_int": ("i", None), "print_char": ("i", None),
     "print_str": ("a", None), "print_float": ("f", None),
     "read_int": ("", "i"), "read_char": ("", "i"), "read_float": ("", "f"),
-    "read_str": ("a", None), "atoi": ("a", "i"), "scan_status": ("", "i"),
+    "read_str": ("a", None), "atoi": ("a", "i"),
+    "at_eof": ("", "i"),
+    "exit": ("i", None), "sqrt": ("f", "f"), "fabs": ("f", "f"),     # A1, A6
+    "sbrk": ("i", "a"),                                              # heap growth for malloc
 }
 
 
@@ -119,6 +130,8 @@ UNARY = {                   # text: (function, operand class, result class)
     "i2f": (lambda a: f32(float(a)), "i", "f"),
     "f2i": (f2i, "f", "i"),
     "i2c": (i2c, "i", "i"),
+    "p2i": (lambda a: wrap32(a), "a", "i"),
+    "i2p": (lambda a: a & 0xFFFFFFFF, "i", "a"),
 }
 
 
@@ -128,7 +141,7 @@ UNARY = {                   # text: (function, operand class, result class)
 INT_RE = re.compile(r"^[+-]?\d+$")
 FLOAT_RE = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
 NAME = r"[A-Za-z_][\w.]*"
-TYPE = r"(?:int|char|float|str)"
+TYPE = r"(?:int|char|float|str)\**"
 
 
 def unescape(text: str) -> bytes:
@@ -228,6 +241,7 @@ def parse_data_line(prog: Program, line: str) -> None:
 
 
 def parse_text_line(prog: Program, func, line: str, no: int):
+    """Parse one IR text line: a func header, a local/temp declaration, a label or an instruction, into the current function."""
     if func is None:
         m = re.match(rf"^func\s+({NAME})\s*\((.*)\)\s*:\s*({TYPE}|void)$", line)
         if not m:
@@ -249,7 +263,7 @@ def parse_text_line(prog: Program, func, line: str, no: int):
     if m and not func.lines:
         func.locals.append((m.group(1), m.group(2), parse_dims(m.group(3))))
         return func
-    m = re.match(rf"^temp\s+(.+)$", line)
+    m = re.match(r"^temp\s+(.+)$", line)
     if m and not func.lines and not re.match(r"^temp\s*=", line):
         for part in m.group(1).split(","):
             tm = re.match(rf"^\s*({NAME})\s*:\s*({TYPE})\s*$", part)
@@ -332,8 +346,8 @@ class Linker:
         t, dims = info
         if dims:
             elem = t
-        elif t == "str":
-            elem = "char"
+        elif t == "str" or t.endswith("*"):
+            elem = ir_elem(t)
         else:
             raise IRError(f"{tok} is not an array or string")
         return (kind, tok, "a"), elem
@@ -483,6 +497,7 @@ class Linker:
         return (STORE, b, o, v, elem)
 
     def assignment(self, dest, rhs):
+        """Compile the right-hand side of `dest = ...` (copy, unary, binary, load or call) into an internal instruction tuple."""
         d = self.destination(dest)
         if len(rhs) == 1:
             o = self.operand(rhs[0])
@@ -500,6 +515,11 @@ class Linker:
         if len(rhs) == 3:
             ta, op, tb = rhs
             a, b = self.operand(ta), self.operand(tb)
+            if op == "+p":
+                self.need(a, "a", op)
+                self.need(b, "i", op)
+                self.need(d, "a", f"the result of {op}")
+                return (BIN, d, INT_FN["+"], a, b)
             if op in INT_FN:
                 fn, in_cls, out_cls = INT_FN[op], "i", "i"
             elif op in FLOAT_ARITH_FN:
@@ -528,6 +548,7 @@ class Machine:
         self.max_steps = max_steps
         self.glob = {}
         self.sp = DATA_BASE
+        self.brk = HEAP_BASE
         self.pending = []
         self.layout_data(args)
 
@@ -535,7 +556,7 @@ class Machine:
     def alloc(self, size: int) -> int:
         addr = self.sp
         self.sp += (size + 3) // 4 * 4
-        if self.sp > MEM_SIZE:
+        if self.sp > HEAP_BASE:
             raise RunError("out of memory (stack overflow)")
         return addr
 
@@ -544,6 +565,7 @@ class Machine:
             raise RunError(f"memory access at address {addr} is out of range")
 
     def load_mem(self, addr: int, kind: str):
+        kind = "str" if kind.endswith("*") else kind
         self.check(addr, WIDTH[kind])
         if kind == "char":
             return i2c(self.mem[addr])
@@ -554,6 +576,7 @@ class Machine:
         return struct.unpack_from("<f", self.mem, addr)[0]
 
     def store_mem(self, addr: int, kind: str, v) -> None:
+        kind = "str" if kind.endswith("*") else kind
         self.check(addr, WIDTH[kind])
         if kind == "char":
             self.mem[addr] = v & 0xFF
@@ -639,21 +662,12 @@ class Machine:
             self.in_pos += 1
         return data[start:self.in_pos]
 
-    status = 0      # result of the last read_*: 0 ok, 1 text did not match, 2 end of input
-
-    def fail_status(self) -> int:
-        """Set and return the failure status after skipping white space."""
-        self.status = 2 if self.in_pos >= len(self.input_bytes()) else 1
-        return self.status
-
     def read_int(self) -> int:
         self.skip_space()
         m = re.compile(rb"[+-]?\d+").match(self.input_bytes(), self.in_pos)
         if not m:
-            self.fail_status()
             return 0
         self.in_pos = m.end()
-        self.status = 0
         return wrap32(int(m.group()))
 
     def read_float(self) -> float:
@@ -661,23 +675,20 @@ class Machine:
         m = re.compile(rb"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?").match(
             self.input_bytes(), self.in_pos)
         if not m:
-            self.fail_status()
             return 0.0
         self.in_pos = m.end()
-        self.status = 0
         return f32(float(m.group()))
 
     def read_char(self) -> int:
         data = self.input_bytes()
         if self.in_pos >= len(data):
-            self.status = 2
             return -1
         c = data[self.in_pos]
         self.in_pos += 1
-        self.status = 0
         return i2c(c)
 
     def intrinsic(self, name: str, a: list):
+        """Run one built-in routine (print_*, read_*, at_eof, atoi, sqrt, fabs); returns its value or None."""
         if name == "print_int":
             self.out += str(a[0]).encode()
         elif name == "print_char":
@@ -692,14 +703,24 @@ class Machine:
             return self.read_char()
         elif name == "read_float":
             return self.read_float()
+        elif name == "at_eof":
+            self.skip_space()
+            return int(self.in_pos >= len(self.input_bytes()))
         elif name == "read_str":
             word = self.token()
-            self.status = 0 if word else 2
             self.check(a[0], len(word) + 1)
             self.mem[a[0]:a[0] + len(word)] = word
             self.mem[a[0] + len(word)] = 0
-        elif name == "scan_status":
-            return self.status
+        elif name == "sqrt":
+            return f32(math.sqrt(a[0])) if a[0] >= 0 else float("nan")
+        elif name == "fabs":
+            return abs(a[0])
+        elif name == "sbrk":                         # heap: a separate region above the data/stack area
+            addr, n = self.brk, (a[0] + 7) // 8 * 8
+            if a[0] < 0 or addr + n > MEM_SIZE:
+                raise RunError("out of heap memory")
+            self.brk += n
+            return addr
         elif name == "atoi":
             m = re.match(rb"\s*[+-]?\d+", self.cstring(a[0]))
             return wrap32(int(m.group())) if m else 0
@@ -717,6 +738,7 @@ class Machine:
         return fr
 
     def run(self):
+        """Execute main until it returns; the main loop dispatches on the opcode of the current instruction."""
         main = self.prog.functions.get("main")
         if main is None:
             raise IRError("no main function")
@@ -783,6 +805,8 @@ class Machine:
                 name, n = ins[2], ins[3]
                 args = self.pending[len(self.pending) - n:]
                 del self.pending[len(self.pending) - n:]
+                if name == "exit":                   # stops the program with that status
+                    return args[0]
                 if name in INTRINSICS:
                     value = self.intrinsic(name, args)
                     if ins[1] is not None:
@@ -819,6 +843,7 @@ def run_ir(text: str, args=(), stdin=b"", max_steps: int = DEFAULT_MAX_STEPS):
 
 
 def main(argv=None) -> int:
+    """Command line entry: tac_interpreter.py [--max-steps=N] FILE.ir [args...]; stdin feeds scanf; exit code is main's result."""
     argv = list(sys.argv[1:] if argv is None else argv)
     max_steps = DEFAULT_MAX_STEPS
     if argv and argv[0].startswith("--max-steps="):

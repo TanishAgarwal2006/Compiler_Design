@@ -1,9 +1,9 @@
-"""Unit tests: arrays, row-major offsets, initialisers, data section."""
+"""Arrays, row-major offsets, initialisers, data section."""
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_tac_basic import body, compile_ir, run_c  # noqa: E402
+from test_ir_basic import body, compile_ir, run_c  # noqa: E402
 
 
 def test_spec_array_example():

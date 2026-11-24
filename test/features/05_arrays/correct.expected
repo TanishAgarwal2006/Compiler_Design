@@ -1,0 +1,12 @@
+[initialiser lists]
+4 15 23
+1 2 0 0 0
+0 0
+[element access and assignment]
+4 99 15 16 46
+[loops and functions]
+sum=55 max=25
+25 9 0
+[char and float arrays]
+cat CAT
+3.750000

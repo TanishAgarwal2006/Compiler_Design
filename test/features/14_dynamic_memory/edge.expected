@@ -1,0 +1,14 @@
+[free(NULL) does nothing]
+ok
+[blocks do not overlap]
+4 8
+[a freed block is reused]
+1
+[many allocate/free cycles]
+1575
+[realloc to a smaller size and one-byte blocks]
+0 3
+z
+[float block and a block used as a 2-D table]
+2.000000
+12 1

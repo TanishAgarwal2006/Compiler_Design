@@ -1,0 +1,28 @@
+[extreme integers]
+2147483647 -2147483648
+0 0
+-2147483648
+[float rounding and range]
+0.000000
+0.100000
+0.333333
+0.666667
+123456.789062
+0.000001
+10000000000.000000
+-0.001500
+1.000000
+8388608.000000
+[chars]
+[A]
+97
+-3
+[empty and long strings]
+[]
+the quick brown fox jumps over the lazy dog and keeps running to the end of the line
+[many arguments]
+1 2 3 4 5 6 7 8
+5 x 1.500000 mix -5
+[nothing to convert]
+just text
+%%

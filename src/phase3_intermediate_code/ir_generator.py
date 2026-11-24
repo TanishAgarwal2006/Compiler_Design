@@ -1,5 +1,5 @@
 """
-IR generation: annotated AST -> three-address code.
+IR generation (Lectures 26 and 28): annotated AST -> three-address code.
 
 The semantic pass has already checked every type and stored the result on
 the tree (ctype, const_value, symbol, ...), so this module only has to
@@ -15,12 +15,12 @@ Rules used here
     int -> char needs i2c.
   * x++ as a value copies the old value to a temp first. As a statement it
     is the same as ++x.
-  * Control flow: conditions are compiled by cond(e, T, F)
+  * Control flow (Lectures 26-27): conditions are compiled by cond(e, T, F)
     into jumps to the inherited labels T (true) and F (false); && || ! only
     shuffle labels, so they short-circuit with no extra temps. No
     backpatching: the labels exist before the code that jumps to them.
     break/continue targets come from a stack of enclosing loops and switches.
-  * Arrays: row-major, one explicit byte offset per access,
+  * Arrays (Lecture 25): row-major, one explicit byte offset per access,
     offset = i1*stride1 + i2*stride2 + ... with stride = element width times
     the later dimensions; constant indices are folded into one constant.
     Elements are read with `load` and written with `store`; an array name
@@ -29,7 +29,7 @@ Rules used here
   * printf is lowered to print_* intrinsic calls by walking the format items
     that the semantic pass produced.
 
-Every feature of the handoff is implemented. Features that are deliberately
+Every supported feature is implemented. Features that are deliberately
 unsupported (see the phase 3 README) raise GenError or are rejected earlier by
 the semantic pass, so a program that needs them fails with a clear message.
 """
@@ -38,7 +38,7 @@ from .tac import Instr, IRFunction, IRGlobal, IRModule, IRVar, to_f32
 from math import prod
 
 from .type_system import (
-    INT, CHAR, FLOAT, BOOL, VOID, STRING, ArrayType, is_arithmetic,
+    INT, CHAR, FLOAT, VOID, STRING, ArrayType, PointerType, is_arithmetic, is_pointer, pointee, pointer_to, decay,
 )
 from .semantic_analyzer import wrap32, wrap8
 
@@ -60,14 +60,9 @@ class GenError(Exception):
         self.message = message
 
 
-class NotYetImplemented(GenError):
-    def __init__(self, node, what: str, planned_for: str):
-        super().__init__(node, f"not yet implemented: {what} (planned for {planned_for})")
-
-
 def ir_type(t) -> str:
     """Name of a scalar type in the IR file."""
-    if t == INT or t == BOOL:
+    if t == INT:
         return "int"
     if t == CHAR:
         return "char"
@@ -77,21 +72,21 @@ def ir_type(t) -> str:
         return "str"
     if t == VOID:
         return "void"
+    if isinstance(t, PointerType):
+        return ("int" if t.elem == VOID else ir_type(t.elem)) + "*"      # void* is an address like any other
     raise GenError(0, f"no IR type for {t}")
 
 
-def make_var(name: str, t) -> IRVar:
+def make_var(name: str, t, boxed: bool = False) -> IRVar:
     if isinstance(t, ArrayType):
         return IRVar(name, ir_type(t.elem), tuple(t.dims))
-    return IRVar(name, ir_type(t))
+    return IRVar(name, ir_type(t), (1,) if boxed else ())     # boxed: address taken, lives in memory
 
 
 def const_convert(v, dst):
     """Convert a constant to type dst at compile time."""
     if dst == FLOAT:
         return to_f32(float(v))
-    if dst == BOOL:
-        return 1 if v else 0
     if isinstance(v, float):
         v = int(v) if v == v and abs(v) != float("inf") else -2 ** 31
     return wrap8(v) if dst == CHAR else wrap32(v)
@@ -124,7 +119,7 @@ class IRGenerator:
 
     # --- entry point ------------------------------------------------------
     def generate(self, program) -> IRModule:
-        module = IRModule()
+        module = self.module = IRModule()
         for decl in program.declarations:
             if decl.kind == "Declaration":
                 self.global_declaration(decl, module)
@@ -151,18 +146,24 @@ class IRGenerator:
             sym = getattr(idecl, "symbol", None)
             if sym is None:          # prototype or enum-only declaration
                 continue
-            if decl.storage == "extern" and idecl.initializer is None:
-                continue             # "extern int x;" - the definition emits the global
-            t = sym.type
-            init = None
-            if isinstance(t, ArrayType):
-                init = self.global_array_init(idecl, t)
-            elif idecl.init_kind == "scalar":
-                if t == STRING:
-                    init = self.string_label(idecl.initializer.string_bytes)
-                else:
-                    init = const_convert(idecl.init_value, t)
-            module.globals.append(IRGlobal(sym.ir_name, *self.var_type(t), init))
+            self.add_global(idecl, sym, module)
+
+    def add_global(self, idecl, sym, module) -> None:
+        """Data-section entry for a global or a static local (constant initialiser or zero)."""
+        t = sym.type
+        init = None
+        if isinstance(t, ArrayType):
+            init = self.global_array_init(idecl, t)
+        elif idecl.init_kind == "scalar":
+            if t == STRING and idecl.initializer.kind == "Literal" and idecl.initializer.literal_type == "string":
+                init = self.string_label(idecl.initializer.string_bytes)
+            elif not is_pointer(t):
+                init = const_convert(idecl.init_value, t)
+        ty, dims = self.var_type(t)
+        if sym.boxed and not dims:
+            dims = (1,)
+            init = [init] if init else None
+        module.globals.append(IRGlobal(sym.ir_name, ty, dims, init))
 
     def var_type(self, t):
         if isinstance(t, ArrayType):
@@ -187,6 +188,9 @@ class IRGenerator:
         sym = info.symbol
         ret = sym.type.ret
         self.fn = FunctionState(sym.ir_name, ret, info.used_names)
+        for p in info.params:
+            if p.boxed:                  # the incoming value is copied into the in-memory box
+                self.emit("store", p.ir_name + ".in", 0, p.ir_name)
         for item in fd.body.items:
             self.visit(item)
         code = self.fn.code
@@ -198,9 +202,10 @@ class IRGenerator:
                 self.emit("return", 0.0 if ret == FLOAT else 0)
         irf = IRFunction(
             name=sym.ir_name,
-            params=[make_var(p.ir_name, p.type) for p in info.params],
+            params=[make_var(p.ir_name + (".in" if p.boxed else ""), p.type) for p in info.params],
             ret=ir_type(ret),
-            locals=[make_var(v.ir_name, v.type) for v in info.locals],
+            locals=[make_var(v.ir_name, v.type, v.boxed) for v in info.locals]
+            + [make_var(p.ir_name, p.type, True) for p in info.params if p.boxed],
             temps=self.fn.temps.types,
             code=code,
         )
@@ -226,12 +231,19 @@ class IRGenerator:
 
     def convert(self, v, src, dst):
         """Convert place v from type src to type dst, emitting code if needed."""
-        if src == dst or dst not in (INT, CHAR, FLOAT, BOOL):
+        if getattr(dst, "is_bool", False) and not getattr(src, "is_bool", False):
+            if isinstance(v, (int, float)):          # bool: anything non-zero becomes 1
+                return 1 if v else 0
+            return self.binary("!=f", v, 0.0, INT) if src == FLOAT else self.binary("!=", v, 0, INT)
+        if is_pointer(dst) and isinstance(v, int):       # NULL
+            return self.unary("i2p", v, dst)
+        if is_pointer(dst) and is_pointer(decay(src)) and ir_type(decay(src)) != ir_type(dst):
+            # void*/cast to another pointee: retype through p2i/i2p, which copy propagation cannot see through
+            return self.unary("i2p", self.unary("p2i", v, INT), dst)
+        if src == dst or dst not in (INT, CHAR, FLOAT):
             return v
         if isinstance(v, (int, float)):
             return const_convert(v, dst)
-        if dst == BOOL:                      # any non-zero value becomes 1
-            return self.binary("!=f" if src == FLOAT else "!=", v, 0.0 if src == FLOAT else 0, INT)
         if dst == FLOAT:
             return self.unary("i2f", v, FLOAT)
         if src == FLOAT:
@@ -285,6 +297,9 @@ class IRGenerator:
             sym = getattr(idecl, "symbol", None)
             if sym is None:
                 continue
+            if sym.storage == "static":      # initialised once, in the data section
+                self.add_global(idecl, sym, self.module)
+                continue
             kind = idecl.init_kind
             if kind == "none":
                 continue
@@ -293,11 +308,14 @@ class IRGenerator:
                 continue
             init = idecl.initializer
             v = self.convert(self.expr(init), init.ctype, sym.type)
-            self.emit("copy", v, None, sym.ir_name)
+            if sym.boxed:
+                self.emit("store", v, 0, sym.ir_name)
+            else:
+                self.emit("copy", v, None, sym.ir_name)
 
     def local_array_init(self, idecl, t) -> None:
         """Element stores for every element; C zero-fills what the list omits.
-        ponytail: fully unrolled, so int a[1000] = {0} emits 1000 stores;
+        Note: fully unrolled, so int a[1000] = {0} emits 1000 stores;
         add a loop if big initialised local arrays appear."""
         given = dict(idecl.init_elems)
         name = idecl.symbol.ir_name
@@ -347,14 +365,17 @@ class IRGenerator:
             self.cond(n.right, t, f)
         elif n.kind == "BinaryOp" and n.operator in COMPARE_OPS:
             lt, rt = n.left.ctype, n.right.ctype
-            a, b = self.expr(n.left), self.expr(n.right)
             op = n.operator
+            if is_pointer(decay(lt)) or is_pointer(decay(rt)):
+                a, b = self.int_of(n.left), self.int_of(n.right)
+            else:
+                a, b = self.expr(n.left), self.expr(n.right)
             if lt == FLOAT or rt == FLOAT:
                 a, b, op = self.convert(a, lt, FLOAT), self.convert(b, rt, FLOAT), op + "f"
             self.emit("if" + op, a, b, t)
             self.goto(f)
         else:
-            v = self.expr(n)
+            v = self.int_of(n)
             if n.ctype == FLOAT:
                 self.emit("if!=f", v, 0.0, t)
             else:
@@ -472,14 +493,29 @@ class IRGenerator:
 
     def visit_Identifier(self, n):
         sym = n.symbol
+        if sym.boxed and not isinstance(n.ctype, ArrayType):      # scalar in memory: read its box
+            t = self.new_temp(n.ctype)
+            self.emit("load", sym.ir_name, 0, t)
+            return t
         return sym.ir_name            # for an array: its base address
 
     def visit_UnaryOp(self, n):
         op = n.operator
         if op in ("++", "--"):
             return self.incdec(n, True)
+        if op == "&":
+            return self.address_of(n.operand)
+        if op == "*":
+            if isinstance(n.ctype, ArrayType):
+                raise GenError(n, "unsupported feature: dereferencing a row of a multi-dimensional array")
+            base = self.pointer_base(n.operand)
+            t = self.new_temp(n.ctype)
+            self.emit("load", base, 0, t)
+            return t
         a = self.expr(n.operand)
         t = n.operand.ctype
+        if op == "!" and is_pointer(decay(t)):
+            return self.unary("not", self.int_of(n.operand, a), INT)
         if op == "+":
             return a
         if op == "-":
@@ -496,8 +532,17 @@ class IRGenerator:
         """(read, write) for a scalar variable or an array element."""
         if target.kind == "Identifier":
             name = target.symbol.ir_name
+            if target.symbol.boxed:
+                def read_box():
+                    t = self.new_temp(target.ctype)
+                    self.emit("load", name, 0, t)
+                    return t
+                return read_box, (lambda v: self.emit("store", v, 0, name))
             return (lambda: name), (lambda v: self.emit("copy", v, None, name))
-        base, off, et = self.address(target)
+        if target.kind == "UnaryOp":                  # *p
+            base, off, et = self.pointer_base(target.operand), 0, target.ctype
+        else:
+            base, off, et = self.address(target)
 
         def read():
             t = self.new_temp(et)
@@ -510,13 +555,17 @@ class IRGenerator:
         target = n.operand
         read, write = self.lvalue(target)
         t = target.ctype
+        direct = target.kind == "Identifier" and not target.symbol.boxed    # a register variable, not a memory cell
         place = read()
         old = None
         if n.position == "postfix" and want_value:
             old = place
-            if target.kind == "Identifier":      # the variable changes, so keep a copy
+            if direct:                           # the variable changes, so keep a copy
                 old = self.new_temp(t)
                 self.emit("copy", place, None, old)
+        if is_pointer(t):
+            write(self.pointer_add(place, t, 1, n.operator == "--"))
+            return old if old is not None else (place if direct else self.pointer_add(place, t, 1, n.operator == "--"))
         if t == FLOAT:
             new = self.binary("+f" if n.operator == "++" else "-f", place, 1.0, FLOAT)
         else:
@@ -525,7 +574,7 @@ class IRGenerator:
         write(new)
         if old is not None:
             return old
-        return place if target.kind == "Identifier" else new
+        return place if direct else new
 
     def visit_BinaryOp(self, n):
         op = n.operator
@@ -535,6 +584,8 @@ class IRGenerator:
         if op in ("&&", "||"):
             return self.bool_value(n)
         lt, rt = n.left.ctype, n.right.ctype
+        if is_pointer(decay(lt)) or is_pointer(decay(rt)):
+            return self.pointer_binary(n)
         a = self.expr(n.left)
         b = self.expr(n.right)
         floaty = lt == FLOAT or rt == FLOAT
@@ -545,6 +596,10 @@ class IRGenerator:
         return self.binary(op, a, b, INT)
 
     def visit_Assignment(self, n):
+        if hasattr(n, "copies"):         # struct assignment: already split into member assignments
+            for c in n.copies:
+                self.effect(c)
+            return None
         read, write = self.lvalue(n.target)
         tt = n.target.ctype
         vt = n.value.ctype
@@ -555,6 +610,11 @@ class IRGenerator:
         place = read()
         v = self.expr(n.value)
         op = COMPOUND_OPS[n.operator]
+        direct = n.target.kind == "Identifier" and not n.target.symbol.boxed
+        if is_pointer(tt):
+            res = self.pointer_add(place, tt, v, op == "-")
+            write(res)
+            return res
         if op in ARITH_OPS and (tt == FLOAT or vt == FLOAT):
             res = self.binary(op + "f", self.convert(place, tt, FLOAT), self.convert(v, vt, FLOAT), FLOAT)
             res_type = FLOAT
@@ -563,7 +623,57 @@ class IRGenerator:
             res_type = INT
         res = self.convert(res, res_type, tt)
         write(res)
-        return res if n.target.kind != "Identifier" else place
+        return res if not direct else place
+
+    def int_of(self, n, v=None):
+        """Place of expression n as an int: pointers (and decayed arrays) go through p2i."""
+        v = self.expr(n) if v is None else v
+        if is_pointer(decay(n.ctype)) and not isinstance(v, int):
+            return self.unary("p2i", v, INT)
+        return v
+
+    def pointer_add(self, p, ptype, k, negate=False):
+        """p + k elements (p - k if negate): `+p` with the byte offset k * element width."""
+        w = pointee(ptype).width
+        if isinstance(k, int):
+            off = -k * w if negate else k * w
+        else:
+            off = k if w == 1 else self.binary("*", k, w, INT)
+            if negate:
+                off = self.unary("neg", off, INT)
+        return self.binary("+p", p, off, ptype)
+
+    def pointer_binary(self, n):
+        """p + n, n + p, p - n, p - q and comparisons / && of pointers (comparisons work on the int bits)."""
+        op = n.operator
+        lt, rt = decay(n.left.ctype), decay(n.right.ctype)
+        if op in ("+", "-") and is_pointer(lt) and not is_pointer(rt):
+            return self.pointer_add(self.expr(n.left), lt, self.expr(n.right), op == "-")
+        if op == "+" and is_pointer(rt) and not is_pointer(lt):
+            k = self.expr(n.left)
+            return self.pointer_add(self.expr(n.right), rt, k)
+        a, b = self.int_of(n.left), self.int_of(n.right)
+        if op == "-":                                   # p - q: elements between them
+            d = self.binary("-", a, b, INT)
+            w = pointee(lt).width
+            return d if w == 1 else self.binary("/", d, w, INT)
+        return self.binary(op, a, b, INT)
+
+    def pointer_base(self, e):
+        """Place holding the pointer value of e, usable as the base of a load or store."""
+        b = self.expr(e)
+        if e.kind == "Literal":                         # a data label is not a base name
+            b = self.unary("copy", b, STRING)
+        return b
+
+    def address_of(self, o):
+        """&x (the box of x), &a[i] / &p[i] (+p), &*p (p)."""
+        if o.kind == "Identifier":
+            return o.symbol.ir_name
+        if o.kind == "UnaryOp":
+            return self.expr(o.operand)
+        base, off, _ = self.address(o)
+        return self.binary("+p", base, off, pointer_to(o.ctype))
 
     def visit_CastExpression(self, n):
         v = self.expr(n.operand)
@@ -607,8 +717,8 @@ class IRGenerator:
         idxs.reverse()
         if isinstance(inner.ctype, ArrayType):
             base, dims, elem = inner.symbol.ir_name, inner.ctype.dims, inner.ctype.elem
-        else:                        # a char* value: one index, char elements
-            base, dims, elem = self.expr(inner), (None,), CHAR
+        else:                        # a pointer value: one index, elements of the pointed-to type
+            base, dims, elem = self.expr(inner), (None,), pointee(inner.ctype)
             if inner.kind == "Literal":      # "abc"[i]: a data label is not a base name
                 base = self.unary("copy", base, STRING)
         const, terms = 0, []
@@ -629,13 +739,17 @@ class IRGenerator:
         return base, off, elem if len(idxs) == len(dims) else n.ctype
 
     def visit_ArrayAccess(self, n):
-        if isinstance(n.ctype, ArrayType):
-            raise GenError(n, "unsupported feature: passing a row of a multi-dimensional "
-                              "array (only whole arrays can be passed)")
+        if isinstance(n.ctype, ArrayType):               # a row of a multi-dimensional array: its address
+            base, off, _ = self.address(n)
+            return self.binary("+p", base, off, pointer_to(n.ctype.elem))
         base, off, et = self.address(n)
         t = self.new_temp(et)
         self.emit("load", base, off, t)
         return t
+
+    def visit_LambdaDeclaration(self, n):
+        for d in n.snapshots:          # copies of the captured values, taken where the lambda is defined
+            self.visit_Declaration(d)
 
     def visit_FunctionCall(self, n, discard: bool = False):
         if n.builtin == "printf":
@@ -648,7 +762,9 @@ class IRGenerator:
         if n.builtin == "atoi":
             self.emit("param", self.expr(n.args[0]))
             return self.call("atoi", 1, INT, discard)
-        # user function: evaluate every argument first, then
+        if n.builtin:
+            return self.simple_builtin(n, discard)
+        # user function (Lecture 28): evaluate every argument first, then
         # push them left to right, then call. Recursion needs nothing special.
         sym = n.symbol
         args = [self.convert(self.expr(a), a.ctype, pt)
@@ -656,6 +772,41 @@ class IRGenerator:
         for v in args:
             self.emit("param", v)
         return self.call(sym.ir_name, len(args), sym.type.ret, discard)
+
+    def simple_builtin(self, n, discard):
+        """putchar getchar puts exit abs sqrt fabs (A1, A6) lowered onto the intrinsics."""
+        name = n.builtin
+        if name == "getchar":
+            return self.call("read_char", 0, INT, discard)
+        a = n.args[0]
+        if name == "puts":
+            self.emit("param", self.expr(a))
+            self.emit("call", "print_str", 1)
+            self.emit("param", 10)
+            self.emit("call", "print_char", 1)
+            return None if discard else 0
+        if name == "__sbrk":
+            self.emit("param", self.convert(self.expr(a), a.ctype, INT))
+            return self.call("sbrk", 1, n.ctype, discard)
+        if name in ("sqrtf", "sqrt", "fabsf", "fabs"):
+            self.emit("param", self.convert(self.expr(a), a.ctype, FLOAT))
+            return self.call("sqrt" if "sqrt" in name else "fabs", 1, FLOAT, discard)
+        x = self.convert(self.expr(a), a.ctype, INT)
+        if name == "exit":
+            self.emit("param", x)
+            self.emit("call", "exit", 1)
+            return None
+        if name == "putchar":
+            self.emit("param", x)
+            self.emit("call", "print_char", 1)
+            return None if discard else x
+        r = self.new_temp(INT)                          # abs: r = x; if x >= 0 skip; r = -x
+        done = self.new_label()
+        self.emit("copy", x, None, r)
+        self.emit("if>=", x, 0, done)
+        self.emit("neg", x, None, r)
+        self.label(done)
+        return r
 
     def call(self, name, count, ret, discard):
         """Emit the call; the result goes to a fresh temp unless unused or void."""
@@ -669,48 +820,55 @@ class IRGenerator:
     # --- scanf ------------------------------------------------------------
     READ_INTRINSIC = {"d": ("read_int", INT), "c": ("read_char", CHAR), "f": ("read_float", FLOAT)}
 
-    def scanf(self, n, discard: bool):
-        """One read_* call per conversion, as in C: after each read, scan_status says
-        whether it worked. On failure scanf stops, leaving the variable unchanged.
-        Its value is the number of conversions done, or -1 if the input ended
-        before the first one (only computed when the value is used)."""
-        end = self.new_label()
-        count = None if discard else self.new_temp(INT)
-        if count:
-            self.emit("copy", 0, None, count)
+    def scanf(self, n, discard=True):
+        """One read_* call per conversion, stored through the & target.
+        If the value is used, input is checked first: at EOF scanf stops and
+        returns the number of conversions done so far, or -1 (EOF) if none.
+        Note: EOF only, an input mismatch is not detected; add a status
+        intrinsic if a test needs `scanf("%d")` to fail on letters."""
+        items = n.format_items
+        if discard or not items:
+            self.scan_items(n, None, None)
+            return len(items)
+        done, end, count = self.new_label(), self.new_label(), self.new_temp(INT)
+        self.emit("copy", 0, None, count)
+        self.scan_items(n, done, count)
+        self.emit("if!=", count, 0, end)
+        self.emit("copy", -1, None, count)               # EOF before the first conversion
+        self.label(end)
+        return count
+
+    def scan_items(self, n, done, count) -> None:
+        """Emit the reads; with a `done` label, stop there at EOF and add to `count`."""
         for (_, ch, target), skip in zip(n.format_items, n.scanf_skip):
+            if done and not (ch == "c" and not skip):
+                flag = self.new_temp(INT)                # %d %f %s (and " %c"): skip blanks, then peek
+                self.emit("call", "at_eof", 0, flag)
+                self.emit("if!=", flag, 0, done)
             if ch == "s":
                 self.emit("param", self.expr(target))
                 self.emit("call", "read_str", 1)
-                tmp = None
+                if done:
+                    self.emit("+", count, 1, count)
+                continue
+            name, t = self.READ_INTRINSIC[ch]
+            _, write = self.lvalue(target)
+            tmp = self.new_temp(t)
+            if ch == "c" and skip:           # " %c": read again while the char is white space
+                again = self.new_label()
+                self.label(again)
+                self.emit("call", name, 0, tmp)
+                for w in (32, 9, 10, 13):
+                    self.emit("if==", tmp, w, again)
             else:
-                name, t = self.READ_INTRINSIC[ch]
-                _, write = self.lvalue(target)
-                tmp = self.new_temp(t)
-                if ch == "c" and skip:       # " %c": read again while the char is white space
-                    again = self.new_label()
-                    self.label(again)
-                    self.emit("call", name, 0, tmp)
-                    for w in (32, 9, 10, 13):
-                        self.emit("if==", tmp, w, again)
-                else:
-                    self.emit("call", name, 0, tmp)
-            status = self.new_temp(INT)
-            self.emit("call", "scan_status", 0, status)
-            ok = self.new_label()
-            self.emit("if==", status, 0, ok)
-            if count:                        # failed: -1 if nothing was read and the input ended
-                self.emit("if!=", status, 2, end)
-                self.emit("if!=", count, 0, end)
-                self.emit("copy", -1, None, count)
-            self.emit("goto", None, None, end)
-            self.label(ok)
-            if tmp:
-                write(tmp)
-            if count:
+                self.emit("call", name, 0, tmp)
+            if done and ch == "c":
+                self.emit("if==", tmp, -1, done)         # read_char gives -1 at EOF
+            write(tmp)
+            if done:
                 self.emit("+", count, 1, count)
-        self.label(end)
-        return count
+        if done:
+            self.label(done)
 
     # --- printf -----------------------------------------------------------
     def printf(self, n) -> None:

@@ -1,0 +1,10 @@
+[a heap array, sorted by insertion]
+7 7 7 7 7 7 7 7 
+[calloc: a 3 x 4 matrix as a flat array, starts at zero]
+zero=0 m[2][3]=23 m[1][0]=10
+[a stack that grows with realloc]
+cap=16 top=9
+81 64 49 36 25 16 9 4 1 
+[a linked list stored as indexes in two heap arrays]
+10 20 30 40 
+total=100

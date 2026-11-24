@@ -1,0 +1,10 @@
+[members and initialiser]
+3 4
+6 5 dist2=61
+[copy by assignment is independent]
+6 5 | 100 5
+[typedef struct with float and char array members]
+7 2.500000 ok
+[array of structs]
+1 2 3 total=4.500000
+3 3.000000

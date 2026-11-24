@@ -1,0 +1,17 @@
+[truncation, not rounding]
+0 0 0 0
+2147483008 -1000000000
+-1 -1
+[cast binds tighter than arithmetic]
+3.500000 3.000000
+6
+[sizeof does not evaluate its operand]
+4 0
+[abs and sqrt corner cases]
+-2147483648
+0.000000 1.000000
+0.000000
+[getchar at end of input returns -1]
+90
+-1
+stopping with 3

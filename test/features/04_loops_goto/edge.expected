@@ -1,0 +1,17 @@
+[zero iterations]
+do-while ran 1 time
+[empty parts of a for]
+i=3
+j=8
+i=1000
+[for-declaration is local to the loop]
+inner x=0 inner x=1 outer x=100
+[several variables, comma in header]
+(0,9) (3,6) 
+[break and continue only affect the innermost loop]
+count=38
+[continue in while and do-while re-tests the condition]
+odd=5 m=3
+[goto into a loop body and forward over code]
+s=102
+end

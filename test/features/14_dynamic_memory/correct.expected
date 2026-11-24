@@ -1,0 +1,11 @@
+[malloc]
+0 9 25 sum=55
+[calloc gives zeroed memory]
+0 0 0
+9
+[realloc keeps the old contents]
+0 25 81 sum=285
+[char buffer]
+hi
+[free]
+freed

@@ -1,0 +1,9 @@
+[one captured value, several lambdas]
+105 -95
+[a lambda created in each loop turn keeps that turn's value]
+10 20 30 
+[float parameters and captures]
+4.500000 3.500000
+[results of lambdas passed to other lambdas and to functions]
+10 9
+13

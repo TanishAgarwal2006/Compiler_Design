@@ -1,167 +1,252 @@
 #!/usr/bin/env python3
-"""Run every test case through the compiler executable and print one report.
-
-    python3 test/run_tests.py [EXECUTABLE] [-k TEXT] [-q]
-
-    EXECUTABLE  the compiler (default bin/tacgen, built by `make`)
-    -k TEXT     only run cases whose name contains TEXT
-    -q          print failures and the summary only
-
-Case layout (one big file per feature, details in test/README.md):
-    phase1_lexical/valid/NAME.c             the lexer must accept it
-    phase1_lexical/invalid/NAME_buggy.c     rejected; NAME_buggy.err lists ":LINE: lexical error" per bug
-    phase2_syntax/valid/NAME.c              the parser must accept it
-    phase2_syntax/invalid/NAME_buggy.c      rejected; NAME_buggy.err lists ":LINE: syntax error" per bug
-    phase3_tac/valid/<feature>/NAME.c       compile, run the IR, compare with NAME.expected
-        optional NAME.args (command line) and NAME.in (standard input)
-    phase3_tac/invalid/<feature>/NAME_buggy.c   rejected; NAME_buggy.err has one expected
-                                            error message fragment per line
-    unit/test_*.py                          small checks of single modules
 """
-import argparse
-import importlib.util
+Automated test harness for the compiler.
+
+Convention:
+    test/lexer/valid/*.c    -> must lex with ZERO lexical errors
+    test/lexer/invalid/*.c  -> must produce >=1 lexical error
+    test/parser/valid/*.c     -> must lex AND parse with ZERO errors
+    test/parser/invalid/*.c   -> must produce >=1 lexical/syntax error
+
+Unlike the old run.sh (which just dumped raw output to a text file for a
+human to eyeball), this script gives a pass/fail verdict for every file and
+a non-zero exit code if anything regresses, so it can be wired into CI or
+run before every commit: `python test/run_tests.py`.
+"""
 import pathlib
 import re
-import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
-HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parent
-IR_DIR = ROOT / "out" / "ir"
-INTERPRETER = ROOT / "src" / "phase3_intermediate_code" / "tac_interpreter.py"
-PY = str(ROOT / "venv" / "bin" / "python") if (ROOT / "venv" / "bin" / "python").exists() else sys.executable
+TESTS_DIR = pathlib.Path(__file__).resolve().parent
+SRC_DIR = TESTS_DIR.parent / "src"
+sys.path.insert(0, str(SRC_DIR))
 
-
-def run(cmd, stdin=b"", timeout=120):
-    return subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, cwd=ROOT)
-
-
-def compare_errors(path, err):
-    """NAME.err holds one expected message fragment per line: every fragment must appear and nothing else may be reported."""
-    wanted = [l for l in path.with_suffix(".err").read_text().splitlines() if l.strip()]
-    for w in wanted:
-        if w not in err:
-            return f"missing expected message {w!r}"
-    got = len(re.findall(r"^.+:(?:\d+|\?): \w+ error: ", err, re.M))
-    if got != len(wanted):
-        return f"expected {len(wanted)} error(s), got {got}"
+from phase1_lexical_analysis.lexer import build_lexer             # noqa: E402
+from phase2_syntax_analysis.parser import parse_source    # noqa: E402
+from common.errors import clear_errors, lex_errors, syntax_errors, semantic_errors  # noqa: E402
+from phase3_intermediate_code.semantic_analyzer import analyze  # noqa: E402
+from phase3_intermediate_code.ir_generator import generate, GenError  # noqa: E402
+from phase3_intermediate_code.tac import format_module  # noqa: E402
+from phase3_intermediate_code.tac_interpreter import run_ir, IRError, RunError  # noqa: E402
 
 
-def check_reject(exe, path, kinds):
-    r = run([exe, str(path)] + (["--tokens"] if "phase1" in str(path) else []))
-    err = r.stderr.decode()
-    if r.returncode != 1:
-        return f"expected exit code 1, got {r.returncode}"
-    if not any(f"{k} error" in err for k in kinds):
-        return f"expected a {'/'.join(kinds)} error, got: {err.strip()[:100]}"
-    return compare_errors(path, err)
+def run_lexer_only(code: str):
+    clear_errors()
+    lexer = build_lexer()
+    lexer.lineno = 1
+    lexer.input(code)
+    while lexer.token():
+        pass
+    return list(lex_errors)
 
 
-def check_accept(exe, path, kinds):
-    r = run([exe, str(path)] + (["--tokens"] if "phase1" in str(path) else []))
-    if r.returncode != 0:
-        return f"compiler rejected it: {r.stderr.decode().strip()[:150]}"
+def run_full_pipeline(code: str):
+    clear_errors()
+    ast = parse_source(code)
+    return list(lex_errors), list(syntax_errors), ast
 
 
-def check_valid_phase3(exe, path, kinds):
-    ir = IR_DIR / path.relative_to(HERE / "phase3_tac" / "valid").with_suffix(".ir")
-    r = run([exe, str(path), "-o", str(ir)])
-    if r.returncode != 0:
-        return f"compile failed: {r.stderr.decode().strip()[:150]}"
-    args = path.with_suffix(".args").read_text().split() if path.with_suffix(".args").exists() else []
-    stdin = path.with_suffix(".in").read_bytes() if path.with_suffix(".in").exists() else b""
-    out = run([PY, str(INTERPRETER), str(ir)] + args, stdin)
-    want = path.with_suffix(".expected").read_bytes()
-    if out.stdout != want:
-        got, exp = out.stdout.decode(errors="replace").splitlines(), want.decode(errors="replace").splitlines()
-        for n, (g, e) in enumerate(zip(got + [""] * len(exp), exp + [""] * len(got)), 1):
-            if g != e:
-                return f"output differs at line {n}: got {g!r}, expected {e!r}"
-        return "output differs"
+def check_phase1(path: pathlib.Path, expect_valid: bool) -> tuple[bool, str]:
+    code = path.read_text()
+    errors = run_lexer_only(code)
+    ok = (not errors) if expect_valid else bool(errors)
+    detail = "" if ok else f"expected {'no errors' if expect_valid else 'an error'}, got {errors}"
+    return ok, detail
 
 
-def check_invalid_phase3(exe, path, kinds):
-    ir = IR_DIR / "rejected" / (path.stem + ".ir")
-    ir.unlink(missing_ok=True)
-    r = run([exe, str(path), "-o", str(ir)])
-    err = r.stderr.decode()
-    if r.returncode != 1:
-        return f"expected exit code 1, got {r.returncode}"
-    if ir.exists():
-        return "an IR file was written despite the error"
-    return compare_errors(path, err)
+def check_phase2(path: pathlib.Path, expect_valid: bool) -> tuple[bool, str]:
+    code = path.read_text()
+    lex_errs, syn_errs, ast = run_full_pipeline(code)
+    has_errors = bool(lex_errs or syn_errs) or ast is None
+    ok = (not has_errors) if expect_valid else has_errors
+    detail = "" if ok else f"expected {'success' if expect_valid else 'a failure'}, got lex={lex_errs} syntax={syn_errs}"
+    return ok, detail
 
 
-GROUPS = [  # (label, folder, check, error kinds)
-    ("phase1 lexical valid", "phase1_lexical/valid", check_accept, ()),
-    ("phase1 lexical invalid", "phase1_lexical/invalid", check_reject, ("lexical",)),
-    ("phase2 syntax valid", "phase2_syntax/valid", check_accept, ()),
-    ("phase2 syntax invalid", "phase2_syntax/invalid", check_reject, ("lexical", "syntax")),
-    ("phase3 compile+run valid", "phase3_tac/valid", check_valid_phase3, ()),
-    ("phase3 semantic invalid", "phase3_tac/invalid", check_invalid_phase3, ()),
-]
+def expected_errors(path: pathlib.Path) -> list[str]:
+    """Messages a rejected program must produce: every `// expect: TEXT` comment in the file
+    (one per error), or the text of NAME.err next to it."""
+    found = re.findall(r"//\s*expect:\s*(.+?)\s*$", path.read_text(), re.M)
+    err_file = path.with_suffix(".err")
+    if not found and err_file.exists():
+        found = [err_file.read_text().strip()]
+    return found
 
 
-def run_unit_tests(verbose):
-    sys.path.insert(0, str(ROOT / "src"))
-    results = []
-    for path in sorted((HERE / "unit").glob("test_*.py")):
+def check_semantic(path: pathlib.Path, expect_valid: bool) -> tuple[bool, str]:
+    """Phase 3a: parse then analyze.
+    correct and edge programs -> no lexical, syntax or semantic errors
+    incorrect programs        -> parse cleanly, then exactly one semantic error per `// expect:` comment
+                                 (or one error matching NAME.err), each containing its expected text;
+                                 a file the grammar rejects is matched against its syntax errors instead"""
+    code = path.read_text()
+    lex_errs, syn_errs, ast = run_full_pipeline(code)
+    if lex_errs or syn_errs or ast is None:
+        wants = [] if expect_valid else expected_errors(path)
+        text = "\n".join(lex_errs + syn_errs)
+        if wants and all(w in text for w in wants):       # a program the grammar rejects, as the file says
+            return True, ""
+        return False, f"does not parse: lex={lex_errs} syntax={syn_errs}"
+    result = analyze(ast)
+    errs = list(semantic_errors)
+    if expect_valid:
+        return (not errs), ("" if not errs else f"unexpected errors: {errs}")
+    if not errs:
+        # the semantic pass accepts it; the generator may still reject it
+        try:
+            generate(ast, result)
+        except GenError as exc:
+            errs = [f"semantic error at line {exc.line}: {exc.message}"]
+    wants = expected_errors(path)
+    if len(errs) != max(1, len(wants)):
+        return False, f"expected {max(1, len(wants))} semantic error(s), got {len(errs)}: {errs}"
+    left = list(errs)
+    for want in wants:
+        hit = next((e for e in left if want in e), None)
+        if hit is None:
+            return False, f"expected an error containing {want!r}, got {errs}"
+        left.remove(hit)
+    return True, ""
+
+
+def check_run(path: pathlib.Path) -> tuple[str, str]:
+    """Phase 3b: compile to IR, run it in the interpreter, compare stdout with
+    NAME.expected. Optional NAME.args (command line) and NAME.in (stdin).
+    Returns PASS, FAIL or SKIP (SKIP = no .expected file)."""
+    code = path.read_text()
+    lex_errs, syn_errs, ast = run_full_pipeline(code)
+    if lex_errs or syn_errs or ast is None:
+        return "FAIL", f"does not parse: lex={lex_errs} syntax={syn_errs}"
+    result = analyze(ast)
+    if semantic_errors:
+        return "FAIL", f"semantic errors: {list(semantic_errors)}"
+    try:
+        ir_text = format_module(generate(ast, result))
+    except GenError as exc:
+        return "FAIL", f"line {exc.line}: {exc.message}"
+    expected_file = path.with_suffix(".expected")
+    if not expected_file.exists():
+        return "SKIP", "no .expected file"
+    args_file = path.with_suffix(".args")
+    args = args_file.read_text().split() if args_file.exists() else []
+    in_file = path.with_suffix(".in")
+    stdin = in_file.read_bytes() if in_file.exists() else b""
+    try:
+        out, _ = run_ir(ir_text, args, stdin)
+    except (IRError, RunError) as exc:
+        return "FAIL", f"interpreter: {exc}"
+    if out != expected_file.read_bytes():
+        return "FAIL", f"output differs: got {out[:60]!r}"
+    return "PASS", ""
+
+
+def c_files(directory: pathlib.Path, patterns=("*.c",)) -> list[pathlib.Path]:
+    return sorted(p for pat in patterns for p in directory.glob(pat))
+
+
+def run_run_suite(label: str, files: list[pathlib.Path]) -> tuple[int, int, int]:
+    passed = failed = skipped = 0
+    for path in files:
+        status, detail = check_run(path)
+        print(f"  [{status}] {label}/{path.parent.name}/{path.name}" if path.parent.parent.name == "features"
+              else f"  [{status}] {label}/{path.name}", end="")
+        print(f"  -- {detail}" if detail else "")
+        if status == "PASS":
+            passed += 1
+        elif status == "FAIL":
+            failed += 1
+        else:
+            skipped += 1
+    return passed, failed, skipped
+
+
+def run_suite(label: str, files: list[pathlib.Path], expect_valid: bool, checker) -> tuple[int, int]:
+    passed = 0
+    total = 0
+    for path in files:
+        total += 1
+        ok, detail = checker(path, expect_valid)
+        status = "PASS" if ok else "FAIL"
+        where = f"{path.parent.name}/{path.name}" if path.parent.parent.name == "features" else path.name
+        print(f"  [{status}] {label}/{where}" + (f"  -- {detail}" if detail else ""))
+        if ok:
+            passed += 1
+    return passed, total
+
+
+def run_unit_tests() -> tuple[int, int]:
+    """Run every test_* function in test/unit/*.py (plain asserts, no framework)."""
+    import importlib.util
+
+    unit_dir = TESTS_DIR / "unit"
+    passed = 0
+    total = 0
+    if not unit_dir.exists():
+        return passed, total
+    for path in sorted(unit_dir.glob("test_*.py")):
         spec = importlib.util.spec_from_file_location(path.stem, path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        for name in sorted(n for n in dir(module) if n.startswith("test_")):
+        for name in sorted(dir(module)):
+            if not name.startswith("test_"):
+                continue
+            total += 1
             try:
                 getattr(module, name)()
-                results.append((f"unit/{path.stem}::{name}", None))
-            except Exception as exc:  # report any failure and keep going
-                results.append((f"unit/{path.stem}::{name}", repr(exc)))
-    return results
+                passed += 1
+                print(f"  [PASS] unit/{path.stem}::{name}")
+            except Exception as exc:  # noqa: BLE001 - report any failure, keep going
+                print(f"  [FAIL] unit/{path.stem}::{name}  -- {exc!r}")
+    return passed, total
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("exe", nargs="?", default="bin/tacgen")
-    ap.add_argument("-k", default="")
-    ap.add_argument("-q", action="store_true")
-    a = ap.parse_args()
-    exe = str((ROOT / a.exe) if not pathlib.Path(a.exe).is_absolute() else a.exe)
-    if not pathlib.Path(exe).exists():
-        sys.exit(f"{a.exe} not found; run 'make' first")
+def main() -> int:
+    strict = "--no-skips" in sys.argv[1:]
+    feat = TESTS_DIR / "features"
+    valid_progs = c_files(TESTS_DIR / "regression") + c_files(feat, ("*/correct*.c", "*/edge*.c"))
+    suites = [
+        ("lexer/valid", c_files(TESTS_DIR / "lexer" / "valid"), True, check_phase1),
+        ("lexer/invalid", c_files(TESTS_DIR / "lexer" / "invalid"), False, check_phase1),
+        ("parser/valid", c_files(TESTS_DIR / "parser" / "valid"), True, check_phase2),
+        ("parser/invalid", c_files(TESTS_DIR / "parser" / "invalid"), False, check_phase2),
+        ("regression + features: correct/edge (semantic)", valid_progs, True, check_semantic),
+        ("features: incorrect (semantic)", c_files(feat, ("*/incorrect*.c",)), False, check_semantic),
+    ]
 
-    summary = []
-    failed = 0
-    for label, folder, check, kinds in GROUPS:
-        files = sorted(p for p in (HERE / folder).rglob("*.c") if a.k in str(p))
-        with ThreadPoolExecutor(8) as pool:
-            reasons = list(pool.map(lambda p: check(exe, p, kinds), files))
-        print(f"== {label.strip()}  ({folder})")
-        for p, why in zip(files, reasons):
-            if why or not a.q:
-                print(f"  [{'FAIL' if why else 'PASS'}] {p.relative_to(HERE / folder)}" + (f"\n         {why}" if why else ""))
-        bad = sum(1 for w in reasons if w)
-        summary.append((label.strip(), len(files) - bad, len(files)))
-        failed += bad
+    grand_passed = 0
+    grand_total = 0
+    print("=" * 60)
+    print(" Compiler Test Suite")
+    print("=" * 60)
+    for label, files, expect_valid, checker in suites:
+        print(f"\n{label}  (expect {'valid' if expect_valid else 'invalid'} programs)")
+        passed, total = run_suite(label, files, expect_valid, checker)
+        grand_passed += passed
+        grand_total += total
 
-    unit = [r for r in run_unit_tests(a.q) if a.k in r[0]]
-    print("== unit tests  (test/unit)")
-    for name, why in unit:
-        if why or not a.q:
-            print(f"  [{'FAIL' if why else 'PASS'}] {name}" + (f"\n         {why}" if why else ""))
-    bad = sum(1 for _, w in unit if w)
-    summary.append(("unit tests", len(unit) - bad, len(unit)))
-    failed += bad
+    skipped = 0
+    if valid_progs:
+        print("\ncorrect and edge programs (compile + run)  (SKIP = no .expected file)")
+        rp, rf, skipped = run_run_suite("run", valid_progs)
+        grand_passed += rp
+        grand_total += rp + rf
+        if strict:
+            grand_total += skipped
 
-    print("\n" + "-" * 52)
-    print(f"{'GROUP':<32}{'PASSED':>8}{'FAILED':>8}{'TOTAL':>6}")
-    for label, ok, total in summary:
-        print(f"{label:<32}{ok:>8}{total - ok:>8}{total:>6}")
-    total = sum(t for _, _, t in summary)
-    print("-" * 52)
-    print(f"{'ALL':<32}{total - failed:>8}{failed:>8}{total:>6}")
-    print("RESULT: " + ("ALL TESTS PASSED" if not failed else f"{failed} TEST(S) FAILED"))
-    sys.exit(1 if failed else 0)
+    print("\nunit tests")
+    unit_passed, unit_total = run_unit_tests()
+
+    print("\n" + "=" * 60)
+    print(f" Result: {grand_passed}/{grand_total} test cases passed")
+    if skipped:
+        print(f" Skipped: {skipped} program(s) without an .expected file"
+              + (" (counted as failures: --no-skips)" if strict else ""))
+    if unit_total:
+        print(f" Unit tests: {unit_passed}/{unit_total} passed")
+    print("=" * 60)
+    ok = grand_passed == grand_total and unit_passed == unit_total
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,0 +1,16 @@
+[more arguments than registers]
+36
+204
+[conversions of arguments and results]
+3.500000 7 -7
+65 -1
+98.000000
+[recursion depth and recursion over an array]
+5000
+15
+9
+[parameter is a copy]
+5 5
+[early return]
+2 -1
+3 is positive

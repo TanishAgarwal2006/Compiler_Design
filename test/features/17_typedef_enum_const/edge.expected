@@ -1,0 +1,11 @@
+[typedef of a typedef, as parameter and result]
+21 42 2.500000
+[enum values continue counting]
+-2 -1 10 11
+8 10 20
+11 1
+5
+[const global array]
+17
+[enum in comparison and arithmetic]
+1 9

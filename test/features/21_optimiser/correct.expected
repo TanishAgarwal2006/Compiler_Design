@@ -1,0 +1,15 @@
+[constant folding and propagation]
+14 28 28
+3.250000
+[dead code]
+always printed
+[common sub-expressions and loop-invariant code]
+1260
+240
+[inlining]
+7 9
+55
+[tail call turned into a loop]
+500500
+[jump threading: branches to branches]
+1

@@ -1,5 +1,5 @@
 """
-Scoped symbol table.
+Scoped symbol table (Lectures 24-25).
 
 Scopes nest: global -> function (parameters and the outermost block) ->
 block. `lookup` returns the most recently declared entry visible from the
@@ -40,6 +40,7 @@ class Symbol:
     defined: bool = False     # functions: a body has been seen
     storage: Optional[str] = None
     owner: Optional[str] = None  # name of the enclosing function, if any
+    boxed: bool = False          # a scalar whose address is taken: lives in memory as a 1-element array
 
 
 @dataclass
@@ -126,8 +127,8 @@ class SymbolTable:
     def allocate(self, sym: Symbol) -> None:
         """Give a declared variable or parameter its IR name, size and offset."""
         sym.size = sym.type.width
-        if self._fn is None:
-            sym.ir_name = sym.name
+        if self._fn is None or sym.storage == "static":
+            sym.ir_name = sym.name if self._fn is None else self._static_name(sym.name)
             sym.offset = align(self.data_size)
             self.data_size = sym.offset + align(sym.size)
             self.globals.append(sym)
@@ -137,6 +138,17 @@ class SymbolTable:
         sym.offset = align(fn.frame_size)
         fn.frame_size = sym.offset + align(sym.size)
         (fn.params if sym.scope == "param" else fn.locals).append(sym)
+
+    def _static_name(self, name: str) -> str:
+        """Data-area name of a static local: <function>__<name>, made unique."""
+        fn = self._fn
+        taken = set(self.global_scope.symbols) | {g.ir_name for g in self.globals} | fn.used_names
+        base = f"{fn.symbol.name}__{name}"
+        unique, k = base, 1
+        while unique in taken:
+            unique, k = f"{base}_{k}", k + 1
+        fn.used_names.add(unique)
+        return unique
 
     @staticmethod
     def _unique(fn: FunctionInfo, name: str) -> str:

@@ -1,9 +1,9 @@
-"""Unit tests: control flow lowering (labels, short-circuit, switch)."""
+"""Control flow lowering (labels, short-circuit, switch)."""
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_tac_basic import body, compile_ir, run_c  # noqa: E402
+from test_ir_basic import body, compile_ir, run_c  # noqa: E402
 
 
 def test_short_circuit_spec_example():

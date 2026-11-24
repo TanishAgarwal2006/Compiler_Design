@@ -1,0 +1,19 @@
+[printed with six decimals, rounded]
+0.123457
+2.500000
+0.333333
+33.333332
+0.000000
+[32-bit precision]
+16777216.000000
+23
+[sign and zero]
+0.000000 -0.000000 1
+2.500000
+[compound assignment and increments]
+2.625000
+[float to int and back]
+0 0 1000000000
+123456792
+[square root]
+4.000000 1.414214

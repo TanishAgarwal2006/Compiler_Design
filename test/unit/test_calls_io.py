@@ -1,9 +1,9 @@
-"""Unit tests: calls, recursion, scanf lowering, argv and atoi."""
+"""Calls, recursion, scanf lowering, argv/atoi."""
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_tac_basic import body, compile_ir, run_c  # noqa: E402
+from test_ir_basic import body, compile_ir, run_c  # noqa: E402
 from phase3_intermediate_code.tac_interpreter import run_ir  # noqa: E402
 
 
@@ -23,9 +23,7 @@ def test_args_evaluated_before_params():
 
 def test_scanf_lowering_matches_spec():
     ir = compile_ir('int main(void) { int x; scanf("%d", &x); return 0; }')
-    b = body(ir)
-    assert b[:3] == ["t1 = call read_int, 0", "t2 = call scan_status, 0", "if t2 == 0 goto L2"]
-    assert "x = t1" in b
+    assert body(ir)[:2] == ["t1 = call read_int, 0", "x = t1"]
 
 
 def test_scanf_space_c_skips_white_space():

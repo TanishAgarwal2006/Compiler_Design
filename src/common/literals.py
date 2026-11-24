@@ -6,45 +6,17 @@ escape sequences included (for example ``'\\n'`` or ``"hi\\n"``); integer,
 float and bool literals arrive already converted by the parser. Later phases
 need real values, so this module turns literal text into numbers and bytes.
 
-Escapes (the same in characters and strings, checked by the lexer):
-n r t b f v a ? \\ ' ", octal ``\\ooo`` (1 to 3 digits) and hex ``\\xHH...``.
+Escapes accepted for characters match the lexer: n r t b f v 0 a \\ ' ".
+Strings additionally accept ``\\xHH`` and octal ``\\ooo`` escapes. An unknown
+escape inside a string keeps the escaped character (as C compilers do after a
+warning) instead of failing.
 """
-import re
 from typing import Any
 
 SIMPLE_ESCAPES = {
     "n": 10, "r": 13, "t": 9, "b": 8, "f": 12, "v": 11,
-    "a": 7, "?": 63, "\\": 92, "'": 39, '"': 34,
+    "a": 7, "0": 0, "\\": 92, "'": 39, '"': 34,
 }
-
-# One valid escape sequence starting at a backslash.
-ESCAPE = re.compile(r"\\(?:[ntrabfv?\\'\"]|[0-7]{1,3}|x[0-9a-fA-F]+)")
-
-
-def escape_value(seq: str) -> int:
-    """Value of one valid escape sequence such as ``\\n``, ``\\101`` or ``\\x41``."""
-    body = seq[1:]
-    if body[0] == "x":
-        return int(body[1:], 16) & 0xFF
-    if body[0] in "01234567":
-        return int(body, 8) & 0xFF
-    return SIMPLE_ESCAPES[body]
-
-
-def bad_escapes(inner: str) -> list[str]:
-    """Return every invalid escape sequence inside the text of a literal."""
-    bad, i = [], 0
-    while i < len(inner):
-        if inner[i] != "\\":
-            i += 1
-            continue
-        m = ESCAPE.match(inner, i)
-        if m:
-            i = m.end()
-        else:
-            bad.append(inner[i:i + 2])
-            i += 2
-    return bad
 
 
 def char_value(text: str) -> int:
@@ -53,15 +25,12 @@ def char_value(text: str) -> int:
         raise ValueError(f"not a character literal: {text!r}")
     inner = text[1:-1]
     if inner.startswith("\\"):
-        m = ESCAPE.fullmatch(inner)
-        if not m:
+        if len(inner) != 2 or inner[1] not in SIMPLE_ESCAPES:
             raise ValueError(f"invalid escape in character literal: {text!r}")
-        value = escape_value(inner)
-    elif len(inner) != 1:
+        return SIMPLE_ESCAPES[inner[1]]
+    if len(inner) != 1:
         raise ValueError(f"multi-character constant: {text!r}")
-    else:
-        value = ord(inner)
-    return value - 256 if value > 127 else value     # char is signed 8-bit
+    return ord(inner)
 
 
 def string_bytes(text: str) -> bytes:
@@ -72,15 +41,35 @@ def string_bytes(text: str) -> bytes:
     out = bytearray()
     i = 0
     while i < len(inner):
-        if inner[i] != "\\":
-            out += inner[i].encode("utf-8")
+        ch = inner[i]
+        if ch != "\\":
+            out += ch.encode("utf-8")
             i += 1
             continue
-        m = ESCAPE.match(inner, i)
-        if not m:
-            raise ValueError(f"invalid escape sequence in string literal: {text!r}")
-        out.append(escape_value(m.group()))
-        i = m.end()
+        i += 1
+        if i >= len(inner):
+            raise ValueError(f"dangling backslash in string literal: {text!r}")
+        esc = inner[i]
+        if esc == "x":
+            j = i + 1
+            while j < len(inner) and j < i + 3 and inner[j] in "0123456789abcdefABCDEF":
+                j += 1
+            if j == i + 1:
+                raise ValueError(f"\\x with no hex digits in string literal: {text!r}")
+            out.append(int(inner[i + 1:j], 16) & 0xFF)
+            i = j
+        elif esc in "01234567":
+            j = i
+            while j < len(inner) and j < i + 3 and inner[j] in "01234567":
+                j += 1
+            out.append(int(inner[i:j], 8) & 0xFF)
+            i = j
+        elif esc in SIMPLE_ESCAPES:
+            out.append(SIMPLE_ESCAPES[esc])
+            i += 1
+        else:
+            out += esc.encode("utf-8")
+            i += 1
     return bytes(out)
 
 

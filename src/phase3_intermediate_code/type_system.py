@@ -1,5 +1,5 @@
 """
-Type objects for semantic analysis .
+Type objects for semantic analysis (Lecture 22: type expressions).
 
 Types are immutable and compared structurally, so two types are equivalent
 exactly when they are built from the same constructors over equivalent types
@@ -7,8 +7,8 @@ exactly when they are built from the same constructors over equivalent types
 resolved to their underlying type when the typedef is declared.
 
 Supported types
-    int      4 bytes (short, long, signed and unsigned also map here)
-    bool     4 bytes holding 0 or 1: any value stored into a bool becomes (value != 0)
+    int      4 bytes (short, long, signed, unsigned also map here)
+    bool     an int that is normalised to 0/1 when something is converted into it
     char     1 byte, signed
     float    4 bytes, single precision (double maps here)
     void     only as a function return type or an empty parameter list
@@ -17,8 +17,7 @@ Supported types
              unknown, and only for parameters or initialised arrays
     function return type plus parameter types
 """
-from dataclasses import dataclass
-from typing import Optional
+from dataclasses import dataclass, field
 
 
 class Type:
@@ -29,6 +28,7 @@ class Type:
 class BasicType(Type):
     name: str
     width: int
+    is_bool: bool = field(default=False, compare=False)   # BOOL == INT, but conversions into it give 0/1
 
     def __str__(self) -> str:
         return self.name
@@ -40,6 +40,16 @@ class StringType(Type):
 
     def __str__(self) -> str:
         return "char*"
+
+
+@dataclass(frozen=True)
+class PointerType(Type):
+    """T* for every T except char (`char*` is STRING). Values are addresses held in ordinary registers."""
+    elem: Type
+    width: int = 4
+
+    def __str__(self) -> str:
+        return f"{self.elem}*"
 
 
 @dataclass(frozen=True)
@@ -90,6 +100,26 @@ class ArrayType(Type):
 
 
 @dataclass(frozen=True)
+class StructType(Type):
+    """struct tag with members ((name, Type), ...). Only the semantic pass sees it: variables are split into one variable per member."""
+    tag: str
+    members: tuple
+
+    @property
+    def width(self) -> int:
+        """sizeof with the usual C layout (char aligned to 1, everything else to 4)."""
+        off, top = 0, 1
+        for _, t in self.members:
+            elem = t.elem if isinstance(t, ArrayType) else t
+            a = 1 if elem == CHAR else 4
+            off, top = -(-off // a) * a + t.width, max(top, a)
+        return -(-off // top) * top
+
+    def __str__(self) -> str:
+        return f"struct {self.tag}"
+
+
+@dataclass(frozen=True)
 class FunctionType(Type):
     ret: Type
     params: tuple
@@ -100,12 +130,32 @@ class FunctionType(Type):
 
 
 INT = BasicType("int", 4)
+BOOL = BasicType("int", 4, True)
 CHAR = BasicType("char", 1)
 FLOAT = BasicType("float", 4)
-BOOL = BasicType("bool", 4)
 VOID = BasicType("void", 0)
 STRING = StringType()
 ERROR = ErrorType()
+
+
+def pointer_to(t: Type) -> Type:
+    return STRING if t == CHAR else PointerType(t)
+
+
+VOID_PTR = PointerType(VOID)      # void *: converts to and from every pointer type, no arithmetic, no dereference
+
+
+def is_pointer(t: Type) -> bool:
+    return t == STRING or isinstance(t, PointerType)
+
+
+def pointee(t: Type) -> Type:
+    return CHAR if t == STRING else t.elem
+
+
+def decay(t: Type) -> Type:
+    """A one-dimensional array used as a value is a pointer to its element; everything else is unchanged."""
+    return pointer_to(t.elem) if isinstance(t, ArrayType) and len(t.dims) == 1 else t
 
 
 def is_error(t: Type) -> bool:
@@ -113,21 +163,21 @@ def is_error(t: Type) -> bool:
 
 
 def is_arithmetic(t: Type) -> bool:
-    return t in (INT, CHAR, FLOAT, BOOL)
+    return t in (INT, CHAR, FLOAT)
 
 
 def is_integral(t: Type) -> bool:
-    return t in (INT, CHAR, BOOL)
+    return t in (INT, CHAR)
 
 
 def promote(t: Type) -> Type:
-    """Integer promotion: char and bool become int, everything else is unchanged."""
-    return INT if t in (CHAR, BOOL) else t
+    """Integer promotion: char and bool become plain int, everything else is unchanged."""
+    return INT if t == CHAR or getattr(t, "is_bool", False) else t
 
 
 def common_arithmetic(a: Type, b: Type) -> Type:
     """Result type of a binary arithmetic operation: float if either operand
-    is float, otherwise int ."""
+    is float, otherwise int (Lecture 22/26 type conversion)."""
     if a == FLOAT or b == FLOAT:
         return FLOAT
     return INT
@@ -148,9 +198,9 @@ def assignable(dst: Type, src: Type) -> bool:
     if is_arithmetic(dst) and is_arithmetic(src):
         return True
     if dst == STRING:
-        return is_string_like(src)
+        return is_string_like(src) or src == VOID_PTR
+    if is_pointer(dst):
+        s = decay(src)
+        return s == dst or (is_pointer(s) and VOID_PTR in (s, dst))
     return False
 
-
-def storage_size(t: Type) -> int:
-    return t.width

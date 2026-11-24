@@ -1,0 +1,16 @@
+[short-circuit stops at the first decided operand]
+0 calls=1
+1 calls=1
+0 calls=3
+[a chained comparison compares the 0/1 result, not three values]
+1 0 1
+[double negation and truth values]
+1 0 0 0
+[comparisons as numbers]
+3
+[mixing && || and the conditional operator]
+8
+0
+[chars and floats in conditions]
+1 1 1
+zero float is false, nonzero char is true

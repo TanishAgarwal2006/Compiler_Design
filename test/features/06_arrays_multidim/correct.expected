@@ -1,0 +1,15 @@
+[2-D with nested initialiser]
+1 6 8
+trace=15
+[loops]
+1 4 7
+2 5 8
+3 6 9
+[rows as arguments]
+6 15 24
+[partial initialiser and flat initialiser]
+1 0 5 | 3 4 6
+[3-D array]
+1 4 7
+[char grid]
+abc xyz

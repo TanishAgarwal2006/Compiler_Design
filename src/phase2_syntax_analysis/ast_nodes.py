@@ -49,7 +49,6 @@ class Declarator(ASTNode):
     params: Optional[list["Parameter"]] = None
     pointer_level: int = 0
     is_reference: bool = False
-    scope: Optional[str] = None      # class name in "int Dog::bark()"
 
     def __init__(
         self,
@@ -60,7 +59,6 @@ class Declarator(ASTNode):
         pointer_level: int = 0,
         is_reference: bool = False,
         line: Optional[int] = None,
-        scope: Optional[str] = None,
     ):
         super().__init__("Declarator", line)
         self.name = name
@@ -69,7 +67,6 @@ class Declarator(ASTNode):
         self.params = params
         self.pointer_level = pointer_level
         self.is_reference = is_reference
-        self.scope = scope
 
 
 @dataclass
@@ -478,45 +475,42 @@ class SwitchStatement(ASTNode):
 
 
 def format_ast(node: Any, indent: int = 0) -> str:
-    prefix = "  " * indent
+    """Return an indented text dump of an AST node, list, tuple or plain value."""
+    out: list[str] = []
+    _fmt(node, indent, out)
+    return "\n".join(out)
+
+
+def _fmt(node: Any, indent: int, out: list) -> None:
+    """Append the dump lines of node to out (one shared list: linear time on deep trees)."""
+    prefix = "  " * min(indent, 40)   # note: indentation capped at 40 levels, so deep trees stay linear in size
 
     if node is None:
-        return f"{prefix}None"
-
-    if isinstance(node, list):
+        out.append(f"{prefix}None")
+    elif isinstance(node, list):
         if not node:
-            return f"{prefix}[]"
-        lines = [f"{prefix}["]
+            out.append(f"{prefix}[]")
+            return
+        out.append(f"{prefix}[")
         for item in node:
-            lines.append(format_ast(item, indent + 1) + ",")
-        lines.append(f"{prefix}]")
-        return "\n".join(lines)
-
-    if isinstance(node, ASTNode):
-        fields = []
+            _fmt(item, indent + 1, out)
+            out[-1] += ","
+        out.append(f"{prefix}]")
+    elif isinstance(node, ASTNode):
+        out.append(f"{prefix}{node.kind}")
         for key, value in vars(node).items():
-            if key == "kind":
+            if key == "kind" or value is None or value == []:
                 continue
-            if value is None or value == []:
-                continue
-            # pointer_level defaults to 0 for every declarator; only show it
-            # when the declarator is actually a pointer, to keep plain
-            # variable/array/function declarators printing as before.
-            if key == "pointer_level" and value == 0:
-                continue
-            if key == "is_reference" and value is False:
+            # pointer_level / is_reference are shown only when they are not the default
+            if (key == "pointer_level" and value == 0) or (key == "is_reference" and value is False):
                 continue
             if isinstance(value, (ASTNode, list)):
-                fields.append(f"{prefix}  {key}:\n{format_ast(value, indent + 2)}")
+                out.append(f"{prefix}  {key}:")
+                _fmt(value, indent + 2, out)
             else:
-                fields.append(f"{prefix}  {key}: {value}")
-
-        if not fields:
-            return f"{prefix}{node.kind}"
-
-        return "\n".join([f"{prefix}{node.kind}"] + fields)
-
-    return f"{prefix}{node}"
+                out.append(f"{prefix}  {key}: {value}")
+    else:
+        out.append(f"{prefix}{node}")
 
 # ---------------------------------------------------------------------------
 # C++ subset nodes (classes, access control, free store)
@@ -606,25 +600,17 @@ class QualifiedName(ASTNode):
         self.name = name
 
 
+# `auto f = [k](int x) { ... };` Captures are (name, by_ref) pairs. The semantic pass lifts the body to a global function.
 @dataclass
-class ThisExpression(ASTNode):
-    """The keyword "this" inside a member function."""
-    def __init__(self, line: Optional[int] = None):
-        super().__init__("ThisExpression", line)
-
-
-@dataclass
-class LambdaExpression(ASTNode):
-    """"[captures](params) -> type { body }". captures is a list of strings
-    such as "x", "&y", "&", "=" or "this"; return_type is None when omitted."""
+class LambdaDeclaration(ASTNode):
+    name: str = ""
     captures: list = field(default_factory=list)
     params: list = field(default_factory=list)
-    return_type: Optional[ASTNode] = None
-    body: Optional[ASTNode] = None
+    body: "CompoundStatement" = None
 
-    def __init__(self, captures, params, return_type, body, line: Optional[int] = None):
-        super().__init__("LambdaExpression", line)
+    def __init__(self, name, captures, params, body, line: Optional[int] = None):
+        super().__init__("LambdaDeclaration", line)
+        self.name = name
         self.captures = captures
         self.params = params
-        self.return_type = return_type
         self.body = body

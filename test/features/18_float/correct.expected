@@ -1,0 +1,19 @@
+[arithmetic]
+9.500000 5.500000 15.000000 3.750000
+-7.500000
+7.750000
+[mixing int and float]
+3.500000
+1.000000
+1.500000
+3.000000 9
+[conversion by cast]
+3 -3
+3.500000
+[comparison]
+1 1 1
+[functions and arrays]
+3.500000 12.000000
+8.000000 2.000000
+[accumulating in a loop]
+2.500000

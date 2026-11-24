@@ -53,6 +53,7 @@ class SymbolClassifier:
         return self.records
 
     def _visit_external(self, node):
+        """Classify a top-level item: function definitions (and their parameters and body) or declarations."""
         if isinstance(node, N.FunctionDefinition):
             fn_name = node.declarator.name
             ret_type = self._describe_type(node.return_type)
@@ -90,6 +91,7 @@ class SymbolClassifier:
             self._visit_declaration(node, scope="global")
 
     def _visit_declaration(self, decl: N.Declaration, scope: str = "global"):
+        """Classify the names in one declaration (variables, typedefs, struct/union/enum members, initialisers)."""
         role_if_plain = "typedef" if decl.storage == "typedef" else "variable"
         storage_prefix = "static " if decl.storage == "static" else ""
         type_spec = decl.type_spec
@@ -159,6 +161,7 @@ class SymbolClassifier:
         return getattr(type_spec, "name", "int")
 
     def _visit_stmt(self, node, scope: str = "global"):
+        """Walk one statement and classify the identifiers in it (one branch per statement kind)."""
         if node is None:
             return
         if isinstance(node, N.CompoundStatement):
@@ -210,6 +213,7 @@ class SymbolClassifier:
                     self._visit_stmt(item, scope=scope)
 
     def _visit_expr(self, node, scope: str = "global"):
+        """Walk one expression and classify identifiers as variables, function calls or members (one branch per node kind)."""
         if node is None:
             return
         if isinstance(node, N.Identifier):
@@ -266,10 +270,6 @@ class SymbolClassifier:
             # "ClassName::member" - the class name is a type, not a variable
             # reference, so nothing new is registered here.
             pass
-
-
-def classify_program(program: N.Program) -> Dict[str, str]:
-    return SymbolClassifier().classify(program)
 
 
 def classify_program_detailed(program: N.Program) -> Dict[str, SymbolRecord]:

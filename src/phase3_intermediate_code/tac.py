@@ -1,5 +1,5 @@
 """
-Three-address code.
+Three-address code (Lectures 26 and 28).
 
 Every instruction is a quadruple (op, arg1, arg2, result), kept as a small
 Python object and printed as one line of readable text. This module holds
@@ -18,6 +18,8 @@ Opcodes
     +f -f *f /f ==f !=f <f <=f >f >=f          float versions
     neg compl not negf    result = - arg1, ~ arg1, ! arg1, -f arg1
     i2f f2i i2c           conversions
+    p2i i2p               pointer <-> int (same bits; keeps the IR type classes apart)
+    +p                    result = pointer arg1 + byte offset arg2 (a pointer)
     goto                  goto result
     if<  if==  if<f ...   if arg1 relop arg2 goto result
     label                 result:
@@ -29,20 +31,38 @@ Opcodes
 """
 import struct
 from dataclasses import dataclass, field
-from typing import Optional
 
 INT_BINARY = ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
               "==", "!=", "<", "<=", ">", ">="]
 FLOAT_BINARY = ["+f", "-f", "*f", "/f", "==f", "!=f", "<f", "<=f", ">f", ">=f"]
-BINARY_OPS = set(INT_BINARY) | set(FLOAT_BINARY)
+BINARY_OPS = set(INT_BINARY) | set(FLOAT_BINARY) | {"+p"}     # +p: pointer + byte offset
 RELOPS = ["==", "!=", "<", "<=", ">", ">=",
           "==f", "!=f", "<f", "<=f", ">f", ">=f"]
 
 # internal opcode -> text used in the IR file
 UNARY_TEXT = {"neg": "-", "compl": "~", "not": "!", "negf": "-f",
-              "i2f": "i2f", "f2i": "f2i", "i2c": "i2c"}
+              "i2f": "i2f", "f2i": "f2i", "i2c": "i2c", "p2i": "p2i", "i2p": "i2p"}
 UNARY_OPS = set(UNARY_TEXT)
 UNARY_FROM_TEXT = {v: k for k, v in UNARY_TEXT.items()}
+
+
+class TypeTable(dict):
+    """Table keyed by IR type name. Pointer types (`int*`, `str*`, `int**`, ...) all map to `pointer_value`;
+    a pointer's element type is the name without one `*` (`str` is the `char*` of the IR, element `char`)."""
+
+    def __init__(self, table: dict, pointer_value):
+        super().__init__(table)
+        self.pointer_value = pointer_value
+
+    def __missing__(self, t):
+        if t.endswith("*"):
+            return self.pointer_value
+        raise KeyError(t)
+
+
+def ir_elem(t: str) -> str:
+    """Element type of the memory a pointer type points to."""
+    return "char" if t == "str" else t[:-1]
 
 
 @dataclass
