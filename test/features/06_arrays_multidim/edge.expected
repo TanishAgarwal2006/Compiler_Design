@@ -1,0 +1,12 @@
+[row-major layout: rows are contiguous]
+10 40 60
+[1xN and Nx1]
+4 8
+[row passed to a function is changed in place]
+0 0 1 12
+corners=26
+[global 2-D array and sizeof]
+4 5
+24 12 4
+[multi-dimensional zero fill]
+0

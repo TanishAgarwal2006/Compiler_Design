@@ -1,0 +1,13 @@
+[parameters and results]
+7 3.500000 b
+--------
+[calls inside expressions]
+15
+45
+[recursion]
+1 120 3628800
+0 1 610
+6 1
+1024 1
+[mutual recursion]
+1 0 1

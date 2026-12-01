@@ -1,0 +1,14 @@
+[more than four arguments]
+91
+55
+11.750000
+[nested calls as arguments]
+32
+[an int that does not fit a char]
+65 65
+[the callee changes the caller's array and the global]
+10 11 12 13
+counter=2
+[a call used as a statement and as a condition]
+third bump
+3

@@ -1,0 +1,13 @@
+[globals]
+105 7 3
+10
+[static local keeps its value]
+1 2 3
+[block scope and shadowing]
+inner 2
+innermost 3
+inner again 2
+outer 1
+[a local hides a global with the same name]
+5
+5

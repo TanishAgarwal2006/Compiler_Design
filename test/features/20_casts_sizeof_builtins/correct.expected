@@ -1,0 +1,20 @@
+[casts]
+7 -7
+7.000000 3.500000
+65 B
+15
+65
+[sizeof]
+4 1 4
+40 7 12
+10
+4
+[abs, fabs, sqrt]
+5 5 0
+2.500000 2.500000
+3.000000 1.414214
+[putchar, puts, getchar]
+ok
+a line
+read 90
+[exit stops the program at once]

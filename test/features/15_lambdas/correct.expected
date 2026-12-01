@@ -1,0 +1,11 @@
+[no capture]
+49 7 42
+25
+[capture by value: the value at the moment of creation is kept]
+11 1000
+[several captures and types]
+11.500000 66
+[lambda that calls a function and a global]
+13
+[lambda inside a loop captures the current value]
+114

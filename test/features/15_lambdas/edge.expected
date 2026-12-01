@@ -1,0 +1,14 @@
+[shadowing a lambda in an inner block]
+1001
+2
+[void lambda and boolean result]
+n=10
+1 0
+[captured parameter]
+107 108
+[float parameters and results]
+3.500000 2.500000
+[results of one lambda feed another]
+10
+[two lambdas with the same captured name]
+6 51

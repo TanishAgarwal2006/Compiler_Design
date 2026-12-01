@@ -1,0 +1,5 @@
+numbers: 6
+sum=41 max=40 min=-20
+average=6.833333
+[the arguments in reverse]
+-20 7 40 12 -3 5 

@@ -1,0 +1,15 @@
+[ternary]
+7 4
+odd
+2
+[compound assignment]
+15 12 24 6 2
+8 13 14 56 28
+1 12 36
+[++ and --]
+5 6 7 7 5 5
+10
+[bool is normalised to 0 or 1]
+1 1 0
+1 0
+1

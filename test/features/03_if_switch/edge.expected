@@ -1,0 +1,18 @@
+[no default and no match]
+after switch
+[default in the middle falls through]
+zero | default two | two | 
+[negative labels and constant expressions]
+minus three
+high
+letter a
+[nested switch]
+1,2
+outer continues
+[break inside a loop inside a switch leaves the loop only]
+i=0 i=1 
+still in case 1
+[continue inside a switch inside a loop]
+d0 e0 d2 e2 e3 
+[if without braces, empty bodies]
+n=6

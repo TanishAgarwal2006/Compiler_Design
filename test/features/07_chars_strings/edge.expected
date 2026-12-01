@@ -1,0 +1,20 @@
+[empty and one-character strings]
+[] [x] []
+0 0
+[string exactly fills the array]
+abc 0
+abc
+[char arithmetic and comparison]
+c 2
+1 1 1
+Q
+c
+[char is signed]
+-56 -5 1
+0
+[a char* can point at different strings]
+first
+second d
+third
+[comparing strings by hand]
+1 0 1 0

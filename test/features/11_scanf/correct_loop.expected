@@ -1,0 +1,10 @@
+[numbers until end of the first line group]
+count=5 sum=54 max=30 min=-4
+[words until end of input]
+1: alpha (5)
+2: beta (4)
+3: gamma (5)
+4: delta (5)
+words=4 letters=19
+[after the end of input]
+-1

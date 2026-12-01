@@ -1,0 +1,14 @@
+[parameter shadows a global]
+6 10 10
+[constant-expression and default initial values]
+17 0
+[two statics with the same name are independent]
+3 102
+[static counter shared by recursion]
+5
+[loop variable ends with the loop]
+50
+0 10 50 60 
+[inner declaration after an outer one]
+22 11
+1

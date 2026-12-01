@@ -1,0 +1,19 @@
+[a result that is never used still has its side effect]
+2
+[a variable changed through a pointer is not a constant]
+198
+6
+[a division that is never executed]
+-1
+[an expression that changes inside the loop is not invariant]
+150
+[folded constants wrap exactly like run-time arithmetic]
+-2147483648 7
+2147483647
+-3 1
+[recursion that is not a tail call]
+3628800
+[many live variables]
+260
+[the same expression twice with a store in between]
+20 50

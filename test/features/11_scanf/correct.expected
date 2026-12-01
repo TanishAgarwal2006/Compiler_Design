@@ -1,0 +1,10 @@
+[int, float, char, string]
+42 2.500000 x word
+[values on separate lines]
+7 + 8 = 15
+[return value is the number of conversions]
+2: 10 20
+[read into array elements]
+3 1 2
+[negative numbers and a character after them]
+-15 z

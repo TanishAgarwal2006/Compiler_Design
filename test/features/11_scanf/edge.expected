@@ -1,0 +1,7 @@
+[read numbers until end of input]
+count=5 sum=111 max=99
+[at the end of input scanf returns -1 and leaves the variable alone]
+-1 77
+-1 77
+[a string stops at white space]
+-1

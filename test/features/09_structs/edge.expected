@@ -1,0 +1,14 @@
+[single-member struct]
+6
+[array member and copy of the whole array]
+1 3 3 | 99 4
+[array of structs with array members]
+2 10 2
+[same member names in different structs]
+1 2
+[member of a struct element selected by an expression]
+10 20 30
+[local struct shadows a global name]
+7
+[struct sizes follow C alignment]
+4 16 12

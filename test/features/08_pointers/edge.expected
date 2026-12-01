@@ -1,0 +1,16 @@
+[one past the end is allowed for comparison]
+6 1
+1 1 3
+[arithmetic scales by the element size]
+d 3 3.500000 2
+2.500000 1.500000
+[aliasing]
+11 11 11
+[pointer to a global and three levels]
+11 11
+[array of pointers]
+10 20 30
+[void* and casts]
+15
+[pointer to a row]
+4 6

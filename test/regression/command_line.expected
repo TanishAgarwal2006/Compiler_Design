@@ -1,0 +1,5 @@
+argc=4
+arg 1: 10 first=1
+arg 2: 20 first=2
+arg 3: 30 first=3
+total=60

@@ -1,0 +1,11 @@
+argc=6
+-42 -> -42
+007 -> 7
+abc -> 0
+12x -> 12
+2147483647 -> 2147483647
+[characters of an argument]
+abc 0
+[argument arithmetic]
+-35
+-2147483648

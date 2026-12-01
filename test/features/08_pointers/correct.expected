@@ -1,0 +1,16 @@
+[address-of and dereference]
+15 15
+1 1 1
+[swap and two results]
+9 3
+-2 17
+0 3
+[pointers and arrays]
+10 20 30 40
+20 10
+99 2
+169
+[NULL and pointer to pointer]
+1 1
+77 77
+5

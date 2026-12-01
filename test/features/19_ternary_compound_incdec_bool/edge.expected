@@ -1,0 +1,17 @@
+[the other branch is never evaluated]
+10 calls=1
+20 calls=2
+[mixed int and float branches]
+2.000000 2.500000
+[compound assignment evaluates the subscript once]
+5 106 calls=1
+[++ on other types]
+b 2.500000 20 11 29
+[++ wraps like any int]
+-2147483648 -128
+[bool conversion]
+1 1 1
+1
+[chained assignment]
+7 3 4
+5

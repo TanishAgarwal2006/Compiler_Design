@@ -1,0 +1,14 @@
+[size 1 and first/last element]
+42
+1 5
+[index types and constant sizes]
+3
+3 5
+5
+[global and static arrays]
+10 50 0
+33
+[array parameter modifies the caller's array]
+1 4 9
+[negative values and chars]
+-4 2 hello
